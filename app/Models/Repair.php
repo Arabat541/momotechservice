@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Scopes\ShopScope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 
 class Repair extends BaseModel
@@ -11,6 +12,12 @@ class Repair extends BaseModel
     {
         static::addGlobalScope(new ShopScope());
     }
+
+    /** Statuts où l'appareil attend que le client vienne le chercher. */
+    public const A_RECUPERER = ['Terminé', 'Prêt pour retrait'];
+
+    /** Jour où le client a été prévenu, vide si inconnu. Même règle que preteDepuis(). */
+    public const SQL_PRETE_DEPUIS = "IF(statut_reparation = 'Prêt pour retrait', COALESCE(date_pret_retrait, date_terminee), date_terminee)";
 
     protected $table = 'repairs';
     public $timestamps = false;
@@ -46,6 +53,28 @@ class Repair extends BaseModel
         'date_limite_recuperation'  => 'date',
         'mis_en_vente'              => 'boolean',
     ];
+
+    public function scopeNonRecuperees(Builder $query): void
+    {
+        $query->whereIn('statut_reparation', self::A_RECUPERER)->whereNull('date_retrait');
+    }
+
+    public function estNonRecuperee(): bool
+    {
+        return in_array($this->statut_reparation, self::A_RECUPERER) && !$this->date_retrait;
+    }
+
+    protected function preteDepuis(): Attribute
+    {
+        return Attribute::make(get: fn () => ($this->statut_reparation === 'Prêt pour retrait' ? $this->date_pret_retrait : null)
+            ?? $this->date_terminee);
+    }
+
+    /** Jours d'attente, comptés depuis la création si la date est inconnue. */
+    protected function joursAttente(): Attribute
+    {
+        return Attribute::make(get: fn () => (int) ($this->prete_depuis ?? $this->date_creation)?->diffInDays(now()));
+    }
 
     protected function clientNom(): Attribute
     {

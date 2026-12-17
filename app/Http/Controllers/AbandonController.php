@@ -20,10 +20,9 @@ class AbandonController extends Controller
         $delai   = (int) ($request->query('delai', 30));
 
         $repairs = Repair::query()
-            ->where('statut_reparation', 'Terminé')
-            ->whereNull('date_retrait')
-            ->whereRaw('COALESCE(date_terminee, date_creation) <= ?', [now()->subDays($delai)])
-            ->orderBy('date_terminee')
+            ->nonRecuperees()
+            ->whereRaw('COALESCE(' . Repair::SQL_PRETE_DEPUIS . ', date_creation) <= ?', [now()->subDays($delai)])
+            ->orderByRaw(Repair::SQL_PRETE_DEPUIS)
             ->paginate(20);
 
         return view('abandons.index', compact('repairs', 'delai'));
@@ -35,10 +34,9 @@ class AbandonController extends Controller
         $delai  = (int) ($request->query('delai', 30));
 
         $repairs = Repair::when($shopId, fn($q) => $q->where('shopId', $shopId))
-            ->where('statut_reparation', 'Terminé')
-            ->whereNull('date_retrait')
-            ->whereRaw('COALESCE(date_terminee, date_creation) <= ?', [now()->subDays($delai)])
-            ->orderBy('date_terminee')
+            ->nonRecuperees()
+            ->whereRaw('COALESCE(' . Repair::SQL_PRETE_DEPUIS . ', date_creation) <= ?', [now()->subDays($delai)])
+            ->orderByRaw(Repair::SQL_PRETE_DEPUIS)
             ->get();
 
         $companyInfo = $this->getCompanyInfo($shopId);
@@ -64,7 +62,7 @@ class AbandonController extends Controller
             if ($repair->mis_en_vente) {
                 return back()->with('error', 'Cet appareil est déjà mis en vente.');
             }
-            if ($repair->date_retrait || $repair->statut_reparation !== 'Terminé') {
+            if (!$repair->estNonRecuperee()) {
                 return back()->with('error', 'Cette réparation n\'est pas éligible à la mise en vente.');
             }
 

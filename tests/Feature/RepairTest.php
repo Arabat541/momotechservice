@@ -739,4 +739,84 @@ class RepairTest extends TestCase
 
         $this->assertSame([], $this->smsEnvoyes());
     }
+
+    // ── Appareils « Prêt pour retrait » non récupérés ───────────────────────
+
+    /** Passée directement de « En cours » à « Prêt pour retrait » il y a quelques jours. */
+    private function creerAppareilPret(int $ilYaJours): Repair
+    {
+        $this->ouvrirCaisse();
+        $repair = $this->creerReparation($this->creerStock());
+        $repair->update([
+            'date_creation' => now()->subDays(100), 'statut_reparation' => 'Prêt pour retrait',
+            'date_pret_retrait' => now()->subDays($ilYaJours),
+        ]);
+
+        return $repair;
+    }
+
+    public function test_un_appareil_pret_non_recupere_est_relance_et_liste(): void
+    {
+        $this->activerSms();
+        $repair = $this->creerAppareilPret(ilYaJours: 40);
+        // Un PDF est illisible pour un test : on renvoie la page qui sert à le fabriquer.
+        $this->app->bind('dompdf.wrapper', fn() => new class {
+            private string $html = '';
+            public function loadView($vue, $donnees = []) { $this->html = view($vue, $donnees)->render(); return $this; }
+            public function setPaper(...$x) { return $this; }
+            public function download(...$x) { return response($this->html); }
+        });
+
+        foreach (['relances.index', 'relances.export.pdf', 'abandons.index', 'abandons.export.pdf'] as $page) {
+            $html = $this->get(route($page))->assertOk()->assertSee($repair->numeroReparation)
+                ->assertSee($repair->date_pret_retrait->format('d/m/Y'))->getContent();
+            $this->assertMatchesRegularExpression('/>\s*40( j)?\s*</', $html, "$page : jours d'attente faux.");
+        }
+
+        $this->artisan('app:envoyer-relances')->assertSuccessful();
+        $this->post(route('relances.relancer', $repair->id))->assertSessionHas('success');
+        $this->assertCount(2, $this->smsEnvoyes());
+        $this->assertSame(2, $repair->fresh()->relance_count);
+
+        $this->loginAs($this->patron, $this->shop);
+        $this->mettreEnVente($repair)->assertSessionHas('success');
+    }
+
+    public function test_les_relances_comptent_a_partir_du_jour_ou_l_appareil_est_pret(): void
+    {
+        $this->activerSms();
+        $repair = $this->creerAppareilPret(ilYaJours: 3);
+        $repair->update(['date_terminee' => now()->subDays(60)]);
+
+        $this->artisan('app:envoyer-relances')->assertSuccessful();
+        $this->assertSame([], $this->smsEnvoyes());
+
+        $this->travel(5)->days();
+        $this->artisan('app:envoyer-relances')->assertSuccessful();
+        $this->assertCount(1, $this->smsEnvoyes());
+    }
+
+    public function test_repasser_a_pret_pour_retrait_remet_les_relances_a_zero(): void
+    {
+        $this->ouvrirCaisse();
+        $repair = $this->creerReparation($this->creerStock());
+        $repair->update(['relance_count' => 2, 'derniere_relance' => now()->subDay()]);
+
+        $this->put(route('reparations.update', $repair->id), ['statut_reparation' => 'Prêt pour retrait'])->assertSessionHas('success');
+
+        $this->assertSame(0, $repair->fresh()->relance_count);
+        $this->assertNull($repair->fresh()->derniere_relance);
+    }
+
+    public function test_pas_de_relance_automatique_sans_date_connue(): void
+    {
+        $this->activerSms();
+        $repair = $this->creerAppareilPret(ilYaJours: 40);
+        $repair->update(['date_pret_retrait' => null]);
+
+        $this->artisan('app:envoyer-relances')->assertSuccessful();
+
+        $this->assertSame([], $this->smsEnvoyes());
+        $this->get(route('abandons.index'))->assertOk()->assertSee($repair->numeroReparation);
+    }
 }

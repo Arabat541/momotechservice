@@ -43,7 +43,7 @@
                     <th class="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase">N° Réparation</th>
                     <th class="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Client</th>
                     <th class="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Appareil</th>
-                    <th class="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Terminée le</th>
+                    <th class="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Prête depuis le</th>
                     <th class="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Délai dépassé</th>
                     <th class="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Date limite</th>
                     <th class="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Statut</th>
@@ -52,10 +52,6 @@
             </thead>
             <tbody class="divide-y divide-gray-100">
                 @forelse($repairs as $repair)
-                @php
-                    $refDate = $repair->date_terminee ?? $repair->date_creation;
-                    $joursRetard = $refDate ? (int) \Carbon\Carbon::parse($refDate)->diffInDays(now()) : 0;
-                @endphp
                 <tr class="hover:bg-gray-50">
                     <td class="px-6 py-4">
                         <a href="{{ route('reparations.show', $repair->id) }}"
@@ -69,10 +65,10 @@
                     </td>
                     <td class="px-6 py-4 text-sm text-gray-700">{{ $repair->appareil_marque_modele }}</td>
                     <td class="px-6 py-4 text-sm text-gray-500">
-                        {{ $repair->date_terminee?->format('d/m/Y') }}
+                        {{ $repair->prete_depuis?->format('d/m/Y') ?? '—' }}
                     </td>
-                    <td class="px-6 py-4 text-sm font-semibold {{ $joursRetard >= 60 ? 'text-red-600' : 'text-orange-500' }}">
-                        {{ $joursRetard }} j
+                    <td class="px-6 py-4 text-sm font-semibold {{ $repair->jours_attente >= 60 ? 'text-red-600' : 'text-orange-500' }}">
+                        {{ $repair->jours_attente }} j
                     </td>
                     <td class="px-6 py-4 text-sm">
                         @if($repair->date_limite_recuperation)

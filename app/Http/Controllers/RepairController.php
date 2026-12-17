@@ -303,7 +303,7 @@ class RepairController extends Controller
     {
         $statut = $repair->statut_reparation;
 
-        if ($statut === 'Terminé') {
+        if (in_array($statut, Repair::A_RECUPERER)) {
             $repair->update(['relance_count' => 0, 'derniere_relance' => null]);
         }
 

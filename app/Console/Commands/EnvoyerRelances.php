@@ -16,14 +16,12 @@ class EnvoyerRelances extends Command
         $dispatches = 0;
 
         $repairs = Repair::withoutGlobalScopes()
-            ->where('statut_reparation', 'Terminé')
-            ->whereNull('date_retrait')
+            ->nonRecuperees()
             ->where('mis_en_vente', false)
-            ->whereNotNull('date_terminee')
             ->where(function ($q) {
                 $q->where(function ($q2) {
                     $q2->where('relance_count', 0)
-                       ->where('date_terminee', '<=', now()->subDays(7));
+                       ->whereRaw(Repair::SQL_PRETE_DEPUIS . ' <= ?', [now()->subDays(7)]);
                 })->orWhere(function ($q2) {
                     $q2->where('relance_count', 1)
                        ->where('derniere_relance', '<=', now()->subDays(7));

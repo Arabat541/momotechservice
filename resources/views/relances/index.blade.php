@@ -37,7 +37,7 @@
                     <th class="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase">N° Réparation</th>
                     <th class="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Client</th>
                     <th class="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Appareil</th>
-                    <th class="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Terminée le</th>
+                    <th class="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Prête depuis le</th>
                     <th class="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Jours d'attente</th>
                     <th class="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Relances</th>
                     <th class="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Dernière relance</th>
@@ -47,7 +47,7 @@
             <tbody class="divide-y divide-gray-100">
                 @forelse($repairs as $repair)
                 @php
-                    $joursAttente = $repair->date_terminee ? (int) $repair->date_terminee->diffInDays(now()) : 0;
+                    $joursAttente = $repair->jours_attente;
                     $urgence = $joursAttente >= 14 ? 'text-red-600 font-bold' : ($joursAttente >= 7 ? 'text-orange-600 font-semibold' : 'text-gray-700');
                 @endphp
                 <tr class="hover:bg-gray-50 transition-colors">
@@ -63,7 +63,7 @@
                     </td>
                     <td class="px-6 py-4 text-sm text-gray-700">{{ $repair->appareil_marque_modele }}</td>
                     <td class="px-6 py-4 text-sm text-gray-500">
-                        {{ $repair->date_terminee?->format('d/m/Y') ?? '—' }}
+                        {{ $repair->prete_depuis?->format('d/m/Y') ?? '—' }}
                     </td>
                     <td class="px-6 py-4 text-sm {{ $urgence }}">
                         {{ $joursAttente }} j

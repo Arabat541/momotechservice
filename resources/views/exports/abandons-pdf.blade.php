@@ -30,7 +30,7 @@ tfoot td.right { text-align:right; }
             <th>N° Réparation</th>
             <th>Client</th>
             <th>Appareil</th>
-            <th>Terminée le</th>
+            <th>Prête depuis le</th>
             <th class="right">Délai dépassé (j)</th>
             <th>Date limite</th>
             <th>Statut</th>
@@ -39,8 +39,8 @@ tfoot td.right { text-align:right; }
     <tbody>
         @forelse($repairs as $r)
         @php
-            $dateRef   = $r->date_terminee ?? $r->date_creation;
-            $jours     = $dateRef ? (int) now()->diffInDays($dateRef) : 0;
+            $dateRef   = $r->prete_depuis ?? $r->date_creation;
+            $jours     = $r->jours_attente;
         @endphp
         <tr>
             <td style="font-weight:700;">{{ $r->numeroReparation }}</td>

@@ -30,7 +30,7 @@ tfoot td { padding:6px 8px; font-weight:700; border-top:2px solid #cbd5e1; backg
             <th>Client</th>
             <th>Téléphone</th>
             <th>Appareil</th>
-            <th>Terminée le</th>
+            <th>Prête depuis le</th>
             <th class="right">Jours d'attente</th>
             <th class="right">Nb relances</th>
             <th>Dernière relance</th>
@@ -39,14 +39,14 @@ tfoot td { padding:6px 8px; font-weight:700; border-top:2px solid #cbd5e1; backg
     <tbody>
         @forelse($repairs as $r)
         @php
-            $jours = $r->date_terminee ? (int) now()->diffInDays($r->date_terminee) : 0;
+            $jours = $r->jours_attente;
         @endphp
         <tr>
             <td style="font-weight:700;">{{ $r->numeroReparation }}</td>
             <td>{{ $r->client_nom }}</td>
             <td>{{ $r->client_telephone }}</td>
             <td>{{ $r->appareil_marque_modele }}</td>
-            <td>{{ $r->date_terminee?->format('d/m/Y') ?? '—' }}</td>
+            <td>{{ $r->prete_depuis?->format('d/m/Y') ?? '—' }}</td>
             <td class="right" style="font-weight:700; color:{{ $jours > 14 ? '#dc2626' : '#ea580c' }};">{{ $jours }}</td>
             <td class="right">
                 @if($r->relance_count > 0)
