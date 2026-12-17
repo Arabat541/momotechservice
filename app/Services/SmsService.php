@@ -38,7 +38,7 @@ class SmsService
             return false;
         }
 
-        $telephone = $this->formatInternational($telephone);
+        $telephone = self::formatInternational($telephone);
 
         return match ($config['provider'] ?? '') {
             'twilio'   => $this->envoyerTwilio($config, $telephone, $message),
@@ -48,7 +48,7 @@ class SmsService
     }
 
     /** « 07 00 00 00 01 » devient « +2250700000001 ». Un numéro non reconnu part tel qu'il a été saisi. */
-    private function formatInternational(string $telephone): string
+    public static function formatInternational(string $telephone): string
     {
         $numero = preg_replace('/^00/', '+', preg_replace('/[^\d+]/', '', $telephone));
 

@@ -81,8 +81,17 @@
                         {{ $repair->derniere_relance?->format('d/m/Y H:i') ?? '—' }}
                     </td>
                     <td class="px-6 py-4 text-right">
+                        <div class="flex items-center justify-end gap-2">
+                        @if($repair->lien_whatsapp)
+                        <a href="{{ $repair->lien_whatsapp }}" target="_blank" rel="noopener"
+                           class="bg-green-600 hover:bg-green-700 text-white text-xs font-medium px-3 py-1.5 rounded-lg flex items-center gap-1.5 whitespace-nowrap">
+                            <i class="fab fa-whatsapp"></i> WhatsApp
+                        </a>
+                        @endif
                         @if(!in_array($repair->shopId, $boutiquesAvecSms))
-                        <span class="text-xs text-gray-400 italic">SMS inactifs</span>
+                            @unless($repair->lien_whatsapp)
+                            <span class="text-xs text-gray-400 italic">À appeler</span>
+                            @endunless
                         @elseif($repair->relance_count < 2)
                         <form method="POST" action="{{ route('relances.relancer', $repair->id) }}" class="inline">
                             @csrf
@@ -95,6 +104,7 @@
                         @else
                         <span class="text-xs text-gray-400 italic">Max atteint</span>
                         @endif
+                        </div>
                     </td>
                 </tr>
                 @empty
@@ -118,7 +128,7 @@
     @if($repairs->whereNotIn('shopId', $boutiquesAvecSms)->isNotEmpty())
     <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4 text-sm text-yellow-800">
         <i class="fas fa-exclamation-triangle mr-2"></i>
-        Les SMS ne sont pas activés : aucun message n'est envoyé aux clients. Appelez-les pour les prévenir.
+        Les SMS ne sont pas activés : aucun message ne part tout seul. Prévenez vos clients avec le bouton WhatsApp, ou appelez-les.
     </div>
     @else
     <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 text-sm text-blue-800">

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Scopes\ShopScope;
+use App\Services\SmsService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 
@@ -74,6 +75,23 @@ class Repair extends BaseModel
     protected function joursAttente(): Attribute
     {
         return Attribute::make(get: fn () => (int) ($this->prete_depuis ?? $this->date_creation)?->diffInDays(now()));
+    }
+
+    /** Ouvre WhatsApp avec le message écrit. Vide si l'appareil n'attend pas le client ou si le numéro n'est pas international. */
+    protected function lienWhatsapp(): Attribute
+    {
+        return Attribute::make(get: function () {
+            $numero = SmsService::formatInternational($this->client?->telephone ?? $this->client_telephone);
+
+            if (!$this->estNonRecuperee() || $this->mis_en_vente || !str_starts_with($numero, '+')) {
+                return null;
+            }
+
+            return 'https://wa.me/' . substr($numero, 1) . '?text=' . rawurlencode(
+                "Bonjour, votre appareil {$this->appareil_marque_modele} (réparation N° {$this->numeroReparation}) est prêt. "
+                . "Vous pouvez venir le récupérer. Merci. — {$this->shop?->nom}"
+            );
+        });
     }
 
     protected function clientNom(): Attribute

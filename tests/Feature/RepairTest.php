@@ -816,7 +816,7 @@ class RepairTest extends TestCase
             \App\Models\Settings::updateOrCreate(['shopId' => $this->shop->id], ['companyInfo' => [], 'warranty' => [], 'sms_config' => $reglage]);
 
             $this->get(route('relances.index'))->assertOk()->assertSee($repair->numeroReparation)
-                ->assertSee('Appelez-les pour les prévenir')->assertDontSee(route('relances.relancer', $repair->id))
+                ->assertSee('Prévenez vos clients')->assertDontSee(route('relances.relancer', $repair->id))
                 ->assertDontSee('envoyées chaque matin');
             $this->post(route('relances.relancer', $repair->id))->assertSessionHas('error')->assertSessionMissing('success');
             $this->artisan('app:envoyer-relances')->assertSuccessful();
@@ -827,10 +827,38 @@ class RepairTest extends TestCase
 
         // Une fois les SMS activés, l'appareil n'a pas perdu ses relances.
         $this->activerSms();
-        $this->get(route('relances.index'))->assertSee(route('relances.relancer', $repair->id))->assertDontSee('Appelez-les pour les prévenir');
+        $this->get(route('relances.index'))->assertSee(route('relances.relancer', $repair->id))->assertDontSee('Prévenez vos clients');
         $this->artisan('app:envoyer-relances')->assertSuccessful();
         $this->assertCount(1, $this->smsEnvoyes());
         $this->assertSame(1, $repair->fresh()->relance_count);
+    }
+
+    public function test_le_bouton_whatsapp_ouvre_le_message_deja_ecrit(): void
+    {
+        $repair = $this->creerAppareilPret(ilYaJours: 40);
+        $pages  = [route('relances.index'), route('reparations.show', $repair->id)];
+        $lien   = function (string $page): ?string {
+            preg_match('#https://wa\.me/[^"]+#', $this->get($page)->assertOk()->getContent(), $m);
+
+            return $m ? rawurldecode(html_entity_decode($m[0])) : null;
+        };
+
+        foreach ($pages as $page) {
+            $this->assertSame(
+                "https://wa.me/2250700000001?text=Bonjour, votre appareil Samsung A50 (réparation N° {$repair->numeroReparation}) est prêt. "
+                . 'Vous pouvez venir le récupérer. Merci. — Boutique Test',
+                $lien($page),
+            );
+        }
+
+        // Numéro que WhatsApp ne reconnaîtrait pas, appareil mis en vente ou déjà rendu : pas de bouton.
+        $repair->client->update(['telephone' => '07000001']);
+        $this->assertSame([null, null], array_map($lien, $pages));
+        $repair->client->update(['telephone' => '0700000001']);
+        $repair->update(['mis_en_vente' => true]);
+        $this->assertNull($lien($pages[1]));
+        $repair->update(['mis_en_vente' => false, 'statut_reparation' => 'Livré', 'date_retrait' => now()]);
+        $this->assertNull($lien($pages[1]));
     }
 
     public function test_le_numero_est_envoye_au_format_international(): void

@@ -18,7 +18,7 @@ class RelanceController extends Controller
     {
         $shopId = $request->attributes->get('shopId');
 
-        $repairs = Repair::query()
+        $repairs = Repair::with(['client', 'shop'])
             ->nonRecuperees()
             ->where('mis_en_vente', false)
             ->orderByRaw(Repair::SQL_PRETE_DEPUIS)

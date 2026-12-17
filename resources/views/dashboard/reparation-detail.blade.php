@@ -16,7 +16,13 @@
                 </span>
             </div>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+            @if($repair->lien_whatsapp)
+            <a href="{{ $repair->lien_whatsapp }}" target="_blank" rel="noopener"
+               class="inline-flex items-center px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 text-sm">
+                <i class="fab fa-whatsapp mr-2"></i> Prévenir par WhatsApp
+            </a>
+            @endif
             @if(session('user_role') === 'caissiere')
             <a href="{{ route('reparations.receipt', $repair->id) }}" target="_blank"
                class="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 text-sm">
