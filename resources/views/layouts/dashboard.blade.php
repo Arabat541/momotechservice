@@ -71,6 +71,7 @@
             'items' => [
 ['label' => 'Paramètres',             'icon' => 'fa-gear',            'route' => 'parametres',           'roles' => ['patron']],
                 ['label' => 'Double auth. (2FA)',     'icon' => 'fa-shield-alt',      'route' => 'two-factor.show',      'roles' => ['patron']],
+                ['label' => 'Mot de passe',           'icon' => 'fa-key',             'route' => 'mot-de-passe'],
             ],
         ],
     ];

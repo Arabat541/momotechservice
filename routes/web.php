@@ -254,8 +254,9 @@ Route::middleware(['auth.jwt', 'shop'])->prefix('dashboard')->group(function () 
         Route::delete('/notifications/{notification}', [NotificationController::class, 'destroy'])->name('notifications.destroy');
     });
 
-    // Profile
-    Route::put('/profil', [UserController::class, 'updateProfile'])->name('profile.update');
+    // Changer son propre mot de passe (tous les rôles). « mdp » : compteur d'essais à part.
+    Route::get('/mot-de-passe', [UserController::class, 'editPassword'])->name('mot-de-passe');
+    Route::put('/mot-de-passe', [UserController::class, 'updatePassword'])->middleware('throttle:5,1,mdp')->name('mot-de-passe.update');
 
     // RGPD — anonymisation données client (patron uniquement)
     Route::middleware(['role:patron'])->group(function () {

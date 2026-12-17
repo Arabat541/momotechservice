@@ -108,6 +108,93 @@ class AuthTest extends TestCase
         $response->assertRedirect('/connexion');
     }
 
+    // ── Changer son mot de passe ────────────────────────────────────────────
+
+    private const CHANGEMENT = ['current_password' => 'password123', 'password' => 'nouveau-secret', 'password_confirmation' => 'nouveau-secret'];
+
+    /** Crée un compte relié à une boutique, puis le connecte par le vrai formulaire. */
+    private function connecter(string $role): User
+    {
+        $user = $this->makeUser(['role' => $role]);
+        $user->shops()->attach(Shop::create(['nom' => 'Boutique', 'createdBy' => $user->id])->id);
+        $this->post('/connexion', ['email' => $user->email, 'password' => 'password123']);
+
+        return $user;
+    }
+
+    #[\PHPUnit\Framework\Attributes\TestWith(['patron'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['caissiere'])]
+    public function test_chacun_peut_changer_son_mot_de_passe(string $role): void
+    {
+        $user  = $this->connecter($role);
+        $autre = $this->makeUser(['email' => 'autre@test.com']);
+
+        // Le lien est dans le menu, et la page propose les trois champs.
+        $this->get('/dashboard')->assertOk()->assertSee(route('mot-de-passe'), false);
+        $this->get(route('mot-de-passe'))->assertOk()
+            ->assertSee('name="current_password"', false)->assertSee('name="password"', false)->assertSee('name="password_confirmation"', false);
+
+        $this->put(route('mot-de-passe.update'), self::CHANGEMENT)->assertSessionHasNoErrors()->assertRedirect(route('mot-de-passe'));
+
+        $this->assertTrue(Hash::check('nouveau-secret', $user->fresh()->password));
+        $this->assertTrue(Hash::check('password123', $autre->fresh()->password));
+        $this->get(route('mot-de-passe'))->assertOk()->assertSee('Mot de passe modifié');
+
+        // Seul le nouveau mot de passe ouvre la session suivante.
+        $this->post('/deconnexion');
+        $this->post('/connexion', ['email' => $user->email, 'password' => 'password123'])->assertSessionHasErrors('email');
+        $this->post('/connexion', ['email' => $user->email, 'password' => 'nouveau-secret'])->assertRedirect(route('dashboard'));
+        $this->get('/dashboard')->assertOk();
+    }
+
+    #[\PHPUnit\Framework\Attributes\TestWith([['current_password' => 'mauvais-mdp'], 'current_password', 'Le mot de passe actuel est incorrect.'])]
+    #[\PHPUnit\Framework\Attributes\TestWith([['current_password' => ''], 'current_password', 'Le champ « mot de passe actuel » est obligatoire.'])]
+    #[\PHPUnit\Framework\Attributes\TestWith([['password_confirmation' => 'autre-chose'], 'password', 'La confirmation du champ « mot de passe » ne correspond pas.'])]
+    #[\PHPUnit\Framework\Attributes\TestWith([['password' => 'court', 'password_confirmation' => 'court'], 'password', 'Le champ « mot de passe » doit contenir au moins 8 caractères.'])]
+    #[\PHPUnit\Framework\Attributes\TestWith([['password' => 'password123', 'password_confirmation' => 'password123'], 'password', 'Le nouveau mot de passe doit être différent de l\'ancien.'])]
+    public function test_un_changement_de_mot_de_passe_invalide_est_refuse(array $saisie, string $champ, string $message): void
+    {
+        $user = $this->connecter('caissiere');
+
+        $this->put(route('mot-de-passe.update'), $saisie + self::CHANGEMENT)->assertSessionHasErrors([$champ => $message]);
+
+        $this->assertTrue(Hash::check('password123', $user->fresh()->password));
+    }
+
+    public function test_changer_le_mot_de_passe_deconnecte_les_autres_appareils(): void
+    {
+        $user = $this->connecter('caissiere');
+        $this->get('/dashboard')->assertOk();
+
+        // Le mot de passe change ailleurs : autre appareil, patron, ou code reçu par e-mail.
+        $user->fresh()->update(['password' => Hash::make('change-ailleurs')]);
+
+        $this->get('/dashboard')->assertRedirect('/connexion');
+        $this->assertNull(session('user_id'));
+        $this->get('/connexion')->assertSee('Votre mot de passe a changé. Reconnectez-vous.');
+    }
+
+    public function test_on_ne_peut_pas_essayer_des_mots_de_passe_sans_fin(): void
+    {
+        $user = $this->connecter('caissiere');
+
+        foreach (range(1, 5) as $i) {
+            $this->put(route('mot-de-passe.update'), ['current_password' => "essai-$i"] + self::CHANGEMENT)->assertRedirect();
+        }
+
+        $this->put(route('mot-de-passe.update'), self::CHANGEMENT)->assertStatus(429);
+        $this->assertTrue(Hash::check('password123', $user->fresh()->password));
+    }
+
+    public function test_l_ancienne_adresse_qui_ne_demandait_pas_le_mot_de_passe_actuel_est_fermee(): void
+    {
+        $user = $this->connecter('caissiere');
+
+        $this->put('/dashboard/profil', ['password' => 'sans-controle'])->assertNotFound();
+
+        $this->assertTrue(Hash::check('password123', $user->fresh()->password));
+    }
+
     public function test_aucune_connexion_possible_en_dehors_du_site(): void
     {
         // Identifiant en chiffres : la table des jetons de l'ancienne API n'accepte que des nombres.

@@ -166,6 +166,7 @@ return [
         'conditions_paiement'           => 'conditions de paiement',
         'contact_nom'                   => 'nom du contact',
         'credit_limite'                 => 'limite de crédit',
+        'current_password'              => 'mot de passe actuel',
         'date_commande'                 => 'date de commande',
         'date_echeance'                 => 'date d\'échéance',
         'date_facture'                  => 'date de facture',

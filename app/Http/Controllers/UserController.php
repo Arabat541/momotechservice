@@ -2,40 +2,43 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\JwtAuth;
 use App\Models\Shop;
 use App\Traits\PdfHelperTrait;
 use App\Models\User;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
 
 class UserController extends Controller
 {
     use PdfHelperTrait;
 
-    public function updateProfile(Request $request)
+    public function editPassword()
+    {
+        return view('dashboard.mot-de-passe');
+    }
+
+    public function updatePassword(Request $request)
     {
         $user = $request->attributes->get('user');
 
         $request->validate([
-            'nom' => 'sometimes|string|max:100',
-            'prenom' => 'sometimes|string|max:100',
-            'email' => 'sometimes|email|max:255|unique:users,email,' . $user->id,
-            'password' => 'sometimes|nullable|string|min:8|max:255',
-        ]);
+            'current_password' => ['required', 'string', function ($champ, $valeur, $refuser) use ($user) {
+                if (!Hash::check($valeur, $user->password)) {
+                    $refuser('Le mot de passe actuel est incorrect.');
+                }
+            }],
+            'password' => 'required|string|min:8|max:255|confirmed|different:current_password',
+        ], ['password.different' => 'Le nouveau mot de passe doit être différent de l\'ancien.']);
 
-        $user->update($request->only('nom', 'prenom', 'email'));
+        $user->update(['password' => Hash::make($request->password)]);
 
-        if ($request->filled('password')) {
-            $user->update(['password' => bcrypt($request->password)]);
-        }
+        // JwtAuth ferme les autres sessions ; celle-ci reste ouverte, sous un nouvel identifiant.
+        session()->regenerate(true);
+        session([JwtAuth::cleEmpreinte($user) => JwtAuth::empreinte($user)]);
 
-        session([
-            'user_email' => $user->email,
-            'user_nom' => $user->nom,
-            'user_prenom' => $user->prenom,
-        ]);
-
-        return back()->with('success', 'Profil mis à jour.');
+        return redirect()->route('mot-de-passe')->with('success', 'Mot de passe modifié. Vos autres appareils sont déconnectés.');
     }
 
     public function resetPassword(Request $request, string $id)
