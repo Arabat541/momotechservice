@@ -68,7 +68,7 @@ class PurchaseInvoiceService
         foreach ($lignes as $ligne) {
             $qte   = intval($ligne['quantite'] ?? 0);
             $prix  = floatval($ligne['prix_unitaire'] ?? 0);
-            if ($qte <= 0 || $prix <= 0) continue;
+            if ($qte <= 0 || $prix < 0) continue;
 
             $result[] = [
                 'stock_id'      => $ligne['stock_id'] ?? null,

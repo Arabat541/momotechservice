@@ -41,6 +41,11 @@ class PurchaseInvoiceController extends Controller
 
     public function create(Request $request)
     {
+        if (!$request->attributes->get('shopId')) {
+            return redirect()->route('purchase-invoices.index')
+                ->with('error', 'Choisissez d\'abord une boutique pour créer une facture fournisseur.');
+        }
+
         $suppliers = Supplier::where('actif', true)->orderBy('nom')->get();
         $stocks    = Stock::orderBy('nom')->get();
 

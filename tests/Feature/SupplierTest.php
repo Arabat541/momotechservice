@@ -242,4 +242,46 @@ class SupplierTest extends TestCase
 
         $this->assertFalse($stock->isEnAlerte());
     }
+
+    public function test_le_formulaire_de_facture_est_accepte_par_le_serveur(): void
+    {
+        $supplier = Supplier::create(['shopId' => $this->shop->id, 'nom' => 'Fournisseur Facture']);
+        $stock    = Stock::create([
+            'shopId' => $this->shop->id, 'nom' => 'Batterie', 'categorie' => 'piece_detachee',
+            'quantite' => 1, 'prixAchat' => 1500, 'prixVente' => 3000,
+        ]);
+        $this->loginAs($this->patron);
+        $html = $this->get(route('purchase-invoices.create'))->assertOk()->getContent();
+
+        // Les lignes partent sous le nom exact écrit dans la page.
+        preg_match_all('/:name="\'(\w+)\[\'\+idx\+\'\]\[(\w+)\]\'"/', $html, $champs, PREG_SET_ORDER);
+        $this->assertCount(4, $champs);
+        $valeurs = [
+            ['stock_id' => $stock->id, 'designation' => 'Batterie', 'quantite' => 3, 'prix_unitaire' => 1500],
+            ['stock_id' => '', 'designation' => 'Coque offerte', 'quantite' => 2, 'prix_unitaire' => 0],
+        ];
+        $envoi = ['supplier_id' => $supplier->id, 'date_facture' => '2026-12-01'];
+        foreach ($valeurs as $i => $ligne) {
+            foreach ($champs as [, $tableau, $champ]) {
+                $envoi[$tableau][$i][$champ] = $ligne[$champ];
+            }
+        }
+
+        $this->post(route('purchase-invoices.store'), $envoi)
+            ->assertSessionHasNoErrors()->assertSessionHas('success');
+
+        $facture = PurchaseInvoice::where('supplier_id', $supplier->id)->firstOrFail();
+        $this->assertEquals(4500, $facture->reste_a_payer);
+        $this->assertSame($stock->id, $facture->lines->firstWhere('designation', 'Batterie')?->stock_id);
+        $this->assertSame(2, $facture->lines->firstWhere('designation', 'Coque offerte')?->quantite);
+    }
+
+    public function test_creer_une_facture_sans_boutique_choisie_previent_avant_la_saisie(): void
+    {
+        $this->loginAs($this->patron);
+        $this->withSession(['current_shop_id' => null]);
+
+        $this->get(route('purchase-invoices.create'))
+            ->assertRedirect(route('purchase-invoices.index'))->assertSessionHas('error');
+    }
 }

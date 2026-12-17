@@ -141,6 +141,26 @@ class InventoryTest extends TestCase
         $this->assertEquals(10, $stock->quantite); // inchangé
     }
 
+    public function test_la_case_de_cloture_decide_si_le_stock_est_ajuste(): void
+    {
+        $stock = $this->createStock('Article F', 10);
+        $this->loginAs($this->patron);
+
+        // Décochée : le stock ne bouge pas. Laissée cochée : il prend la quantité comptée.
+        foreach ([[true, 10, 'sans modifier'], [false, 7, 'ont été ajustés']] as [$decocher, $attendu, $message]) {
+            $this->post('/dashboard/inventaires/ouvrir');
+            $session = InventorySession::where('shopId', $this->shop->id)->where('statut', 'en_cours')->firstOrFail();
+            $this->post(route('inventory.saisir', [$session->id, $session->lines->first()->id]), ['quantite_comptee' => 7]);
+
+            $url = route('inventory.cloturer', $session->id);
+            $this->post($url, $this->champsFormulaire(route('inventory.show', $session->id), $url, $decocher));
+
+            $this->assertSame('termine', $session->fresh()->statut);
+            $this->assertSame($attendu, $stock->fresh()->quantite);
+            $this->assertStringContainsString($message, session('success'));
+        }
+    }
+
     // ── Bons de commande ─────────────────────────────────────────────────────
 
     public function test_creation_bon_commande(): void
@@ -271,12 +291,22 @@ class InventoryTest extends TestCase
 
     private function champsReception(PurchaseOrder $order): array
     {
-        $html = $this->get(route('purchase-orders.show', $order->id))->assertOk()->getContent();
-        $dom  = new \DOMDocument();
-        @$dom->loadHTML('<?xml encoding="UTF-8">' . $html);
-        $action = route('purchase-orders.reception', $order->id);
+        return $this->champsFormulaire(
+            route('purchase-orders.show', $order->id),
+            route('purchase-orders.reception', $order->id),
+        );
+    }
+
+    /** Ce que le navigateur enverrait : une case décochée n'est pas envoyée. */
+    private function champsFormulaire(string $page, string $action, bool $toutDecocher = false): array
+    {
+        $dom = new \DOMDocument();
+        @$dom->loadHTML('<?xml encoding="UTF-8">' . $this->get($page)->assertOk()->getContent());
         $paires = [];
         foreach ((new \DOMXPath($dom))->query("//form[@action='{$action}']//input[@name]") as $input) {
+            if ($input->getAttribute('type') === 'checkbox' && ($toutDecocher || !$input->hasAttribute('checked'))) {
+                continue;
+            }
             $paires[] = urlencode($input->getAttribute('name')) . '=' . urlencode($input->getAttribute('value'));
         }
         parse_str(implode('&', $paires), $champs);

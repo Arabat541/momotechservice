@@ -83,18 +83,18 @@ class InventoryController extends Controller
             'appliquer_ajustements' => ['nullable', 'boolean'],
         ]);
 
+        $ajuster = (bool) ($validated['appliquer_ajustements'] ?? true);
+
         try {
-            $session = $this->service->cloturer(
-                $session,
-                $user->id,
-                (bool) ($validated['appliquer_ajustements'] ?? true)
-            );
+            $session = $this->service->cloturer($session, $user->id, $ajuster);
         } catch (\RuntimeException $e) {
             return back()->with('error', $e->getMessage());
         }
 
         return redirect()->route('inventory.show', $session->id)
-            ->with('success', 'Inventaire clôturé. Les stocks ont été ajustés.');
+            ->with('success', $ajuster
+                ? 'Inventaire clôturé. Les stocks ont été ajustés.'
+                : 'Inventaire clôturé sans modifier les stocks.');
     }
 
     public function rapport(string $id)

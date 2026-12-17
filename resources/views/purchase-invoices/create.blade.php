@@ -56,7 +56,7 @@
                         <div class="grid grid-cols-12 gap-2 items-end">
                             <div class="col-span-5">
                                 <label x-show="idx === 0" class="block text-xs text-gray-500 mb-1">Article</label>
-                                <select :name="'lines['+idx+'][stock_id]'" class="w-full border border-gray-300 rounded-lg px-2 py-2 text-sm focus:ring-2 focus:ring-blue-500">
+                                <select :name="'lignes['+idx+'][stock_id]'" class="w-full border border-gray-300 rounded-lg px-2 py-2 text-sm focus:ring-2 focus:ring-blue-500">
                                     <option value="">Article libre</option>
                                     @foreach($stocks as $stock)
                                     <option value="{{ $stock->id }}">{{ $stock->nom }}</option>
@@ -65,17 +65,17 @@
                             </div>
                             <div class="col-span-3">
                                 <label x-show="idx === 0" class="block text-xs text-gray-500 mb-1">Désignation</label>
-                                <input type="text" :name="'lines['+idx+'][designation]'" x-model="line.designation" required
+                                <input type="text" :name="'lignes['+idx+'][designation]'" x-model="line.designation" required
                                     class="w-full border border-gray-300 rounded-lg px-2 py-2 text-sm focus:ring-2 focus:ring-blue-500" placeholder="Description">
                             </div>
                             <div class="col-span-1">
                                 <label x-show="idx === 0" class="block text-xs text-gray-500 mb-1">Qté</label>
-                                <input type="number" :name="'lines['+idx+'][quantite]'" x-model="line.quantite" min="1" required
+                                <input type="number" :name="'lignes['+idx+'][quantite]'" x-model="line.quantite" min="1" required
                                     @input="calcTotal()" class="w-full border border-gray-300 rounded-lg px-2 py-2 text-sm focus:ring-2 focus:ring-blue-500">
                             </div>
                             <div class="col-span-2">
                                 <label x-show="idx === 0" class="block text-xs text-gray-500 mb-1">Prix unit. (F)</label>
-                                <input type="number" :name="'lines['+idx+'][prix_unitaire]'" x-model="line.prix" min="0" required
+                                <input type="number" :name="'lignes['+idx+'][prix_unitaire]'" x-model="line.prix" min="0" required
                                     @input="calcTotal()" class="w-full border border-gray-300 rounded-lg px-2 py-2 text-sm focus:ring-2 focus:ring-blue-500">
                             </div>
                             <div class="col-span-1 flex justify-end">

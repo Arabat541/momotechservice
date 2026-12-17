@@ -50,7 +50,9 @@
                 @csrf
                 <div class="flex items-center gap-3">
                     <label class="flex items-center gap-2 text-sm text-gray-700">
-                        <input type="checkbox" name="ajuster_stocks" value="1" class="rounded">
+                        {{-- Une case décochée n'est pas envoyée : le champ caché transmet « non ». --}}
+                        <input type="hidden" name="appliquer_ajustements" value="0">
+                        <input type="checkbox" name="appliquer_ajustements" value="1" checked class="rounded">
                         Ajuster les stocks automatiquement
                     </label>
                     <button type="submit" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium"
