@@ -128,8 +128,8 @@
                 <tr class="hover:bg-gray-50">
                     <td class="px-6 py-3 text-sm text-gray-800">{{ optional($r->stock)->nom ?? '—' }}</td>
                     <td class="px-6 py-3 text-right text-sm">{{ $r->quantite }}</td>
-                    <td class="px-6 py-3 text-right text-sm">{{ $r->prixAchat ? number_format($r->prixAchat, 0, ',', ' ') . ' F' : '—' }}</td>
-                    <td class="px-6 py-3 text-right text-sm text-gray-500">{{ \Carbon\Carbon::parse($r->created_at)->format('d/m/Y') }}</td>
+                    <td class="px-6 py-3 text-right text-sm">{{ number_format($r->prixAchatUnitaire, 0, ',', ' ') }} F</td>
+                    <td class="px-6 py-3 text-right text-sm text-gray-500">{{ $r->date->format('d/m/Y') }}</td>
                 </tr>
                 @endforeach
             </tbody>

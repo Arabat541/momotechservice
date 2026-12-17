@@ -30,7 +30,7 @@ class Supplier extends BaseModel
 
     public function reappros()
     {
-        return $this->hasMany(Reapprovisionnement::class, 'supplier_id');
+        return $this->hasMany(Reapprovisionnement::class, 'supplier_id')->orderByDesc('date');
     }
 
     public function purchaseInvoices()

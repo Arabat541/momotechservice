@@ -6,9 +6,11 @@ use App\Models\Reapprovisionnement;
 use App\Models\Shop;
 use App\Models\Stock;
 use App\Models\StockTransferLine;
+use App\Models\Supplier;
 use App\Services\StockService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class StockController extends Controller
 {
@@ -58,9 +60,11 @@ class StockController extends Controller
         $statsStockFaible = $statsRaw->stock_faible  ?? 0;
         $statsStockEpuise = $statsRaw->stock_epuise  ?? 0;
 
+        $suppliers = Supplier::where('actif', true)->orderBy('nom')->get(['id', 'nom', 'shopId']);
+
         return view('dashboard.stocks', compact(
             'stocks', 'statsArticles', 'statsValeur', 'statsStockFaible', 'statsStockEpuise', 'statsBenefice',
-            'shops', 'shopId', 'filtre'
+            'shops', 'shopId', 'filtre', 'suppliers'
         ));
     }
 
@@ -165,22 +169,26 @@ class StockController extends Controller
 
     public function reapprovisionner(Request $request, string $id)
     {
+        $stock     = Stock::findOrFail($id);
         $validated = $request->validate([
             'quantite'          => 'required|integer|min:1|max:9999999',
             'prixAchatUnitaire' => 'required|numeric|min:0|max:99999999',
+            'supplier_id'       => ['nullable', 'string', Rule::exists('suppliers', 'id')->where('shopId', $stock->shopId)],
             'fournisseur'       => 'nullable|string|max:255',
             'note'              => 'nullable|string|max:500',
         ]);
 
-        $stock = Stock::findOrFail($id);
+        // Le nom est aussi copié : l'historique reste lisible si la fiche du fournisseur change.
+        $supplier = Supplier::find($validated['supplier_id'] ?? null);
 
         $stock = $this->stockService->reapprovisionner(
             $stock,
             $validated['quantite'],
             $validated['prixAchatUnitaire'],
             $stock->shopId,
-            $validated['fournisseur'] ?? null,
+            $supplier?->nom ?? $validated['fournisseur'] ?? null,
             $validated['note'] ?? null,
+            $supplier?->id,
         );
 
         $cmp = number_format($stock->prixAchat, 0, ',', ' ');

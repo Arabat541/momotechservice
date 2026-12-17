@@ -327,6 +327,65 @@ class SupplierTest extends TestCase
             ->assertRedirect(route('purchase-invoices.index'))->assertSessionHas('error');
     }
 
+    private function articleAReapprovisionner(): Stock
+    {
+        return Stock::create([
+            'shopId' => $this->shop->id, 'nom' => 'Batterie', 'categorie' => 'piece_detachee',
+            'quantite' => 0, 'prixAchat' => 0, 'prixVente' => 3000,
+        ]);
+    }
+
+    public function test_un_reapprovisionnement_est_relie_au_fournisseur_choisi(): void
+    {
+        $supplier = Supplier::create(['shopId' => $this->shop->id, 'nom' => "L'Atelier"]);
+        Supplier::create(['shopId' => $this->shop->id, 'nom' => 'Ancien Grossiste', 'actif' => false]);
+        $stock = $this->articleAReapprovisionner();
+        $this->loginAs($this->patron);
+
+        $this->get(route('stocks.index'))->assertOk()->assertSee('name="supplier_id"', false)
+            ->assertSee($supplier->id, false)->assertDontSee('Ancien Grossiste');
+
+        $this->post(route('stocks.reappro', $stock->id), ['quantite' => 10, 'prixAchatUnitaire' => 1750, 'supplier_id' => $supplier->id])
+            ->assertSessionHasNoErrors()->assertSessionHas('success');
+
+        // Le nom reste écrit dans l'historique de l'article.
+        $reappro = Reapprovisionnement::where('stockId', $stock->id)->sole();
+        $this->assertSame([$supplier->id, "L'Atelier"], [$reappro->supplier_id, $reappro->fournisseur]);
+
+        // La liste le compte ; la fiche et son PDF montrent l'article, le prix payé et la vraie date.
+        $this->assertSame(1, $this->get(route('suppliers.index'))->viewData('suppliers')->firstWhere('id', $supplier->id)->reappros_count);
+        $reappro->update(['date' => '2026-10-03 09:00:00']);
+        $this->get(route('suppliers.show', $supplier->id))->assertOk()->assertSeeInOrder(['Batterie', '10', '1 750 F', '03/10/2026']);
+        $fiche = $supplier->fresh(['reappros.stock', 'purchaseInvoices']);
+        $html  = view('exports.fournisseur-fiche-pdf', ['supplier' => $fiche, 'companyInfo' => ['nom' => '', 'adresse' => '', 'telephone' => ''], 'logoBase64' => null])->render();
+        $this->assertMatchesRegularExpression('#Batterie</td>\s*<td class="right">10</td>\s*<td class="right">1 750</td>\s*<td>03/10/2026</td>#', $html);
+    }
+
+    public function test_un_reapprovisionnement_accepte_encore_un_nom_libre(): void
+    {
+        $stock = $this->articleAReapprovisionner();
+        $this->loginAs($this->patron);
+
+        $this->post(route('stocks.reappro', $stock->id), ['quantite' => 1, 'prixAchatUnitaire' => 500, 'supplier_id' => '', 'fournisseur' => 'Vendeur du marché'])
+            ->assertSessionHasNoErrors();
+
+        $reappro = Reapprovisionnement::where('stockId', $stock->id)->sole();
+        $this->assertSame([null, 'Vendeur du marché'], [$reappro->supplier_id, $reappro->fournisseur]);
+    }
+
+    public function test_un_reapprovisionnement_refuse_le_fournisseur_d_une_autre_boutique(): void
+    {
+        $ailleurs = Shop::create(['nom' => 'Ailleurs', 'createdBy' => $this->patron->id]);
+        $etranger = Supplier::create(['shopId' => $ailleurs->id, 'nom' => 'Étranger']);
+        $stock    = $this->articleAReapprovisionner();
+        $this->loginAs($this->patron);
+
+        $this->post(route('stocks.reappro', $stock->id), ['quantite' => 5, 'prixAchatUnitaire' => 500, 'supplier_id' => $etranger->id])
+            ->assertSessionHasErrors('supplier_id');
+
+        $this->assertSame(0, $stock->fresh()->quantite);
+    }
+
     public function test_un_reapprovisionnement_garde_la_vente_faite_au_meme_moment(): void
     {
         $stock = Stock::create([

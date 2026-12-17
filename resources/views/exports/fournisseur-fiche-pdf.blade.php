@@ -97,8 +97,8 @@ tfoot td.right { text-align:right; }
         <tr>
             <td>{{ optional($r->stock)->nom ?? $r->nom_article ?? '—' }}</td>
             <td class="right">{{ $r->quantite }}</td>
-            <td class="right">{{ $r->prix_unitaire ? number_format($r->prix_unitaire, 0, ',', ' ') : '—' }}</td>
-            <td>{{ $r->created_at?->format('d/m/Y') ?? '—' }}</td>
+            <td class="right">{{ number_format($r->prixAchatUnitaire, 0, ',', ' ') }}</td>
+            <td>{{ $r->date->format('d/m/Y') }}</td>
         </tr>
         @empty
         <tr><td colspan="4" style="text-align:center; color:#94a3b8; padding:10px;">Aucun appro.</td></tr>

@@ -312,7 +312,14 @@
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">Fournisseur (optionnel)</label>
-                    <input type="text" name="fournisseur" class="w-full border rounded-lg px-3 py-2">
+                    <select name="supplier_id" x-model="reapproFournisseur" class="w-full border rounded-lg px-3 py-2">
+                        <option value="">— Autre —</option>
+                        <template x-for="f in fournisseurs.filter(f => f.shopId === reapproItem.shopId)" :key="f.id">
+                            <option :value="f.id" x-text="f.nom"></option>
+                        </template>
+                    </select>
+                    <input type="text" name="fournisseur" maxlength="255" placeholder="Nom, s'il n'est pas dans la liste"
+                           x-show="!reapproFournisseur" :disabled="reapproFournisseur !== ''" class="w-full border rounded-lg px-3 py-2 mt-2">
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">Note (optionnel)</label>
@@ -456,6 +463,8 @@ function stocksPage() {
         editAction: '',
         reapproItem: { id: '', nom: '', quantite: 0, prixAchat: 0 },
         reapproAction: '',
+        fournisseurs: @json($suppliers),
+        reapproFournisseur: '',
         reapproQte: 0,
         reapproPrix: 0,
         nouveauCMP: 0,
@@ -467,7 +476,8 @@ function stocksPage() {
             this.showEdit = true;
         },
         openReappro(item) {
-            this.reapproItem = { id: item.id, nom: item.nom, quantite: item.quantite, prixAchat: item.prixAchat };
+            this.reapproItem = { id: item.id, nom: item.nom, quantite: item.quantite, prixAchat: item.prixAchat, shopId: item.shopId };
+            this.reapproFournisseur = '';
             this.reapproAction = '/dashboard/stocks/' + item.id + '/reappro';
             this.reapproQte = 0;
             this.reapproPrix = 0;
