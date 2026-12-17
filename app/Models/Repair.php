@@ -25,7 +25,7 @@ class Repair extends BaseModel
         'client_id', 'cash_session_id', 'notes_technicien', 'assigned_to',
         'date_terminee', 'date_pret_retrait', 'date_irreparable',
         'relance_count', 'derniere_relance',
-        'mis_en_vente', 'date_limite_recuperation',
+        'mis_en_vente', 'article_vente_id', 'date_limite_recuperation',
         'mode_paiement',
     ];
 

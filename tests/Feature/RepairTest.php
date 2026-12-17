@@ -547,4 +547,123 @@ class RepairTest extends TestCase
             $this->assertDatabaseHas('stocks', ['nom' => 'Samsung A50 abandonné', 'categorie' => $categorie]);
         }
     }
+
+    public function test_un_appareil_mis_en_vente_ne_recoit_plus_de_relance(): void
+    {
+        \Illuminate\Support\Facades\Queue::fake();
+        $repair = $this->creerAppareilAbandonne();
+        $this->get(route('relances.index'))->assertOk()->assertSee($repair->numeroReparation);
+
+        $this->mettreEnVente($repair)->assertSessionHas('success');
+
+        $this->get(route('relances.index'))->assertOk()->assertDontSee($repair->numeroReparation);
+        $this->loginAs($this->caissiere, $this->shop);
+        $this->post(route('relances.relancer', $repair->id))->assertSessionHas('error');
+        $this->artisan('app:envoyer-relances')->assertSuccessful();
+        \Illuminate\Support\Facades\Queue::assertNothingPushed();
+
+        // Sans mise en vente, la relance du matin part bien.
+        Repair::whereKey($repair->id)->update(['mis_en_vente' => false]);
+        $this->artisan('app:envoyer-relances')->assertSuccessful();
+        \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\EnvoyerSmsJob::class, 1);
+    }
+
+    private function mettreEnVenteEtTrouverArticle(Repair $repair): Stock
+    {
+        $this->mettreEnVente($repair)->assertSessionHas('success');
+        $this->loginAs($this->caissiere, $this->shop);
+
+        return Stock::where('nom', 'Samsung A50 abandonné')->firstOrFail();
+    }
+
+    private function livrer(Repair $repair)
+    {
+        return $this->put(route('reparations.update', $repair->id), ['mark_retrieved' => 1]);
+    }
+
+    public function test_rendre_un_appareil_en_vente_le_retire_du_stock(): void
+    {
+        $repair  = $this->creerAppareilAbandonne();
+        $article = $this->mettreEnVenteEtTrouverArticle($repair);
+
+        $this->livrer($repair)->assertSessionHas('success');
+
+        $repair->refresh();
+        $this->assertSame(0, $article->fresh()->quantite);
+        $this->assertSame('Livré', $repair->statut_reparation);
+        $this->assertNotNull($repair->date_retrait);
+        $this->assertFalse($repair->mis_en_vente);
+    }
+
+    public function test_choisir_le_statut_livre_retire_aussi_l_article_du_stock(): void
+    {
+        $repair  = $this->creerAppareilAbandonne();
+        $article = $this->mettreEnVenteEtTrouverArticle($repair);
+
+        $this->put(route('reparations.update', $repair->id), ['statut_reparation' => 'Livré'])->assertSessionHas('success');
+
+        $this->assertSame(0, $article->fresh()->quantite);
+        $this->assertSame('Livré', $repair->fresh()->statut_reparation);
+    }
+
+    public function test_un_appareil_deja_vendu_ne_peut_pas_etre_livre_sauf_si_la_vente_est_annulee(): void
+    {
+        $repair  = $this->creerAppareilAbandonne();
+        $article = $this->mettreEnVenteEtTrouverArticle($repair);
+        $this->post(route('article.vendre'), [
+            'article_id' => $article->id, 'quantite' => 1, 'mode_paiement' => 'comptant',
+            'lignes' => [['moyen' => 'especes', 'montant' => 30000]],
+        ])->assertSessionHas('success');
+        $this->assertSame(0, $article->fresh()->quantite);
+
+        $this->livrer($repair)->assertSessionHas('error');
+        $this->assertSame('Terminé', $repair->fresh()->statut_reparation);
+        $this->assertNull($repair->fresh()->date_retrait);
+
+        $vente = \App\Models\Sale::where('stockId', $article->id)->firstOrFail();
+        $this->delete(route('article.annuler', $vente->id))->assertSessionHas('success');
+        $this->livrer($repair)->assertSessionHas('success');
+        $this->assertSame('Livré', $repair->fresh()->statut_reparation);
+        $this->assertSame(0, $article->fresh()->quantite);
+    }
+
+    public function test_sans_article_lie_la_livraison_demande_de_verifier_le_stock(): void
+    {
+        $repair  = $this->creerAppareilAbandonne();
+        $article = $this->mettreEnVenteEtTrouverArticle($repair);
+        $article->delete();
+
+        $this->livrer($repair)->assertSessionHas('success', fn($m) => str_contains($m, 'Vérifiez'));
+        $this->assertSame('Livré', $repair->fresh()->statut_reparation);
+    }
+
+    public function test_un_appareil_en_vente_ne_peut_etre_ni_annule_ni_supprime(): void
+    {
+        $repair  = $this->creerAppareilAbandonne();
+        $article = $this->mettreEnVenteEtTrouverArticle($repair);
+
+        $this->annuler($repair)->assertSessionHas('error');
+        $this->delete(route('reparations.destroy', $repair->id))->assertSessionHas('error');
+
+        $this->assertSame('Terminé', $repair->fresh()?->statut_reparation);
+        $this->assertSame(3, Stock::where('nom', 'Écran')->firstOrFail()->quantite);
+        $this->assertSame(1, $article->fresh()->quantite);
+    }
+
+    public function test_double_clic_sur_livrer_ne_sort_l_appareil_du_stock_qu_une_fois(): void
+    {
+        $repair  = $this->creerAppareilAbandonne();
+        $article = $this->mettreEnVenteEtTrouverArticle($repair);
+        $article->update(['quantite' => 2]); // un deuxième appareil identique ajouté par le patron
+        $enRetard = $repair->fresh();
+
+        $this->livrer($repair)->assertSessionHas('success');
+        try {
+            app(\App\Services\RepairService::class)->livrer($enRetard, ['statut_reparation' => 'Livré']);
+            $this->fail('La deuxième livraison devait être refusée.');
+        } catch (\DomainException) {
+        }
+
+        $this->assertSame(1, $article->fresh()->quantite);
+    }
 }

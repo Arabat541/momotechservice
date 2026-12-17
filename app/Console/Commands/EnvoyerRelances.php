@@ -18,6 +18,7 @@ class EnvoyerRelances extends Command
         $repairs = Repair::withoutGlobalScopes()
             ->where('statut_reparation', 'Terminé')
             ->whereNull('date_retrait')
+            ->where('mis_en_vente', false)
             ->whereNotNull('date_terminee')
             ->where(function ($q) {
                 $q->where(function ($q2) {

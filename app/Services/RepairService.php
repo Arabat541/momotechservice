@@ -256,13 +256,53 @@ class RepairService
     }
 
     /**
+     * Rend l'appareil au client. S'il était en vente, son article sort du stock.
+     *
+     * @return bool Faux si l'appareil était en vente sans article connu : le stock est à vérifier à la main.
+     * @throws \DomainException Appareil déjà vendu ou transféré, ou réparation déjà livrée ou annulée.
+     */
+    public function livrer(Repair $repair, array $data): bool
+    {
+        return DB::transaction(function () use ($repair, $data) {
+            // Relue avec verrou : un double-clic ne doit pas sortir l'article deux fois.
+            $repair = Repair::withoutGlobalScopes()->lockForUpdate()->findOrFail($repair->id);
+
+            if (in_array($repair->statut_reparation, ['Annulé', 'Livré'])) {
+                throw new \DomainException("Cette réparation est déjà au statut « {$repair->statut_reparation} ».");
+            }
+
+            $article = $repair->article_vente_id
+                ? Stock::withoutGlobalScopes()->lockForUpdate()->find($repair->article_vente_id)
+                : null;
+
+            if ($article && $article->quantite < 1) {
+                throw new \DomainException("Livraison impossible : « {$article->nom} » n'est plus en stock. Il a été vendu ou transféré.");
+            }
+
+            $article?->decrement('quantite');
+            $aVerifier = $repair->mis_en_vente && !$article;
+            $repair->update(['mis_en_vente' => false, 'article_vente_id' => null] + $data);
+
+            return !$aVerifier;
+        });
+    }
+
+    /** Les pièces posées dans un appareil en vente ne doivent pas revenir en stock. */
+    private function refuserSiEnVente(Repair $repair): void
+    {
+        if ($repair->mis_en_vente) {
+            throw new \DomainException('Action impossible : cet appareil a été mis en vente.');
+        }
+    }
+
+    /**
      * Annule la réparation : pièces remises en stock, argent encaissé rendu au client.
      *
      * Les paiements restent en base, car ils expliquent la caisse du jour où ils ont été reçus.
      *
      * @param CashSession|null $caisse Caisse ouverte d'où sort l'argent rendu.
      * @return array{caisse: float, hors_caisse: float} Sommes à rendre, de la caisse et par chèque ou virement.
-     * @throws \DomainException Réparation déjà annulée ou livrée, ou argent à rendre alors que la caisse est fermée.
+     * @throws \DomainException Réparation déjà annulée ou livrée, appareil en vente, ou argent à rendre alors que la caisse est fermée.
      */
     public function annuler(Repair $repair, string $userId, ?CashSession $caisse): array
     {
@@ -273,6 +313,7 @@ class RepairService
             if (in_array($repair->statut_reparation, ['Annulé', 'Livré'])) {
                 throw new \DomainException("Cette réparation est déjà au statut « {$repair->statut_reparation} ».");
             }
+            $this->refuserSiEnVente($repair);
 
             $horsCaisse = (float) $repair->repairPayments()->whereIn('moyen', RepairPayment::HORS_CAISSE)->sum('montant');
             $aRendre    = max(0.0, $repair->montant_paye - $horsCaisse);
@@ -305,12 +346,13 @@ class RepairService
     }
 
     /**
-     * @throws \DomainException Si de l'argent a été encaissé : supprimer effacerait sa trace en caisse.
+     * @throws \DomainException Appareil en vente, ou argent encaissé : supprimer effacerait sa trace en caisse.
      */
     public function supprimer(Repair $repair): void
     {
         DB::transaction(function () use ($repair) {
             $repair = Repair::withoutGlobalScopes()->lockForUpdate()->findOrFail($repair->id);
+            $this->refuserSiEnVente($repair);
 
             if ($repair->montant_paye > 0 || $repair->repairPayments()->exists()) {
                 throw new \DomainException('Suppression impossible : de l\'argent a été encaissé sur cette réparation. Utilisez le statut « Annulé ».');

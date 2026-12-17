@@ -69,7 +69,7 @@ class AbandonController extends Controller
             }
 
             // Créer un article en stock dans la boutique de la réparation
-            Stock::create([
+            $article = Stock::create([
                 'id'         => Str::random(25),
                 'shopId'     => $repair->shopId,
                 'nom'        => $validated['nom_article'],
@@ -79,7 +79,7 @@ class AbandonController extends Controller
                 'prixVente'  => $validated['prix_vente'],
             ]);
 
-            $repair->update(['mis_en_vente' => true]);
+            $repair->update(['mis_en_vente' => true, 'article_vente_id' => $article->id]);
 
             return back()->with('success', "Appareil mis en vente dans le stock.");
         });

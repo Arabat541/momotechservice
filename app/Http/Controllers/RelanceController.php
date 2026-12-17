@@ -20,6 +20,7 @@ class RelanceController extends Controller
         $repairs = Repair::query()
             ->where('statut_reparation', 'Terminé')
             ->whereNull('date_retrait')
+            ->where('mis_en_vente', false)
             ->orderBy('date_terminee')
             ->paginate(25);
 
@@ -32,6 +33,7 @@ class RelanceController extends Controller
         $repairs = Repair::when($shopId, fn($q) => $q->where('shopId', $shopId))
             ->where('statut_reparation', 'Terminé')
             ->whereNull('date_retrait')
+            ->where('mis_en_vente', false)
             ->orderBy('date_terminee')
             ->paginate(500);
 
@@ -48,7 +50,7 @@ class RelanceController extends Controller
         $shopId = $request->attributes->get('shopId');
         $repair = Repair::findOrFail($id);
 
-        if ($repair->date_retrait || $repair->statut_reparation !== 'Terminé') {
+        if ($repair->date_retrait || $repair->mis_en_vente || $repair->statut_reparation !== 'Terminé') {
             return back()->with('error', 'Cette réparation n\'est pas en attente de récupération.');
         }
 

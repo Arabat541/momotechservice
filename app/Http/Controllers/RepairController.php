@@ -410,6 +410,18 @@ class RepairController extends Controller
             $repair->refresh();
         }
 
+        if (($data['statut_reparation'] ?? null) === 'Livré' && $repair->statut_reparation !== 'Livré') {
+            try {
+                if (!$this->repairService->livrer($repair, $data)) {
+                    $message .= ' Cet appareil avait été mis en vente. Vérifiez qu\'il n\'est plus dans le stock.';
+                }
+            } catch (\DomainException $e) {
+                return back()->with('error', $e->getMessage());
+            }
+
+            return back()->with('success', $message);
+        }
+
         $repair->update($data);
 
         return back()->with('success', $message);
