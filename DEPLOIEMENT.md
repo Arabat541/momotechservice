@@ -166,7 +166,7 @@ Sans ce cron, les relances ne partent jamais et les SMS restent bloqués dans la
 
 ## Sauvegardes
 
-`deploy.sh` sauvegarde automatiquement la base de données (`~/backups/db-*.sql.gz`) avant chaque migration, et ne conserve que les 14 dernières. Pour une sauvegarde manuelle :
+`deploy.sh` sauvegarde automatiquement la base de données (`~/backups/db-*.sql.gz`) avant de récupérer le nouveau code, et ne conserve que les 14 dernières. Si la sauvegarde échoue ou est incomplète, le déploiement s'arrête et le site revient en ligne sans changement. Pour une sauvegarde manuelle :
 
 ```bash
 mysqldump -u DB_USER -p DB_NAME | gzip > ~/backups/db-manuel-$(date +%F).sql.gz
