@@ -25,12 +25,24 @@
 @endphp
 
 <div class="space-y-6" x-data="ventePage()" x-init="init()">
-    <div class="flex items-center justify-between">
+    <div class="flex items-center justify-between flex-wrap gap-3">
         <h2 class="text-xl font-bold text-gray-800">Vente d'articles</h2>
-        <a href="{{ route('article.export.pdf') }}"
-           class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2">
-            <i class="fas fa-file-pdf"></i> Exporter PDF
-        </a>
+        <form method="GET" action="{{ route('article.export.pdf') }}" class="flex flex-wrap gap-3 items-end">
+            <div>
+                <label for="export-debut" class="block text-xs font-medium text-gray-600 mb-1">Du</label>
+                <input id="export-debut" type="date" name="debut" value="{{ now()->startOfMonth()->toDateString() }}" required
+                    class="border border-gray-300 rounded-lg px-3 py-2 text-sm">
+            </div>
+            <div>
+                <label for="export-fin" class="block text-xs font-medium text-gray-600 mb-1">Au</label>
+                <input id="export-fin" type="date" name="fin" value="{{ now()->toDateString() }}" required
+                    class="border border-gray-300 rounded-lg px-3 py-2 text-sm">
+            </div>
+            <button type="submit"
+                class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2">
+                <i class="fas fa-file-pdf"></i> Exporter PDF
+            </button>
+        </form>
     </div>
 
     {{-- ── Formulaire de vente (caissière uniquement) ── --}}

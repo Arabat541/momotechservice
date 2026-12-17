@@ -565,4 +565,76 @@ class ProductionBugsTest extends TestCase
         $this->assertNotEmpty(preg_grep('/from `sale`/i', $requetes));
         $this->assertSame([], array_values(preg_grep('/from `repairs`/', $requetes)));
     }
+
+    /** Enregistre des ventes à une date donnée, sans passer par le formulaire. */
+    private function creerVentes(string $article, string $date, int $nombre = 1): void
+    {
+        $stock  = $this->creerStock();
+        $lignes = array_map(fn() => [
+            'id' => uniqid('v', true), 'shopId' => $this->shop->id, 'stockId' => $stock->id, 'nom' => $article, 'client' => 'Awa',
+            'quantite' => 1, 'prixVente' => 1000, 'total' => 1000, 'montant_paye' => 1000, 'statut' => 'soldee', 'date' => $date,
+        ], range(1, $nombre));
+        Sale::insert($lignes);
+    }
+
+    private function exporterVentes(array $dates = [])
+    {
+        // Un PDF est illisible pour un test : on renvoie la page qui sert à le fabriquer.
+        $this->app->bind('dompdf.wrapper', fn() => new class {
+            private string $html = '';
+            public function loadView($vue, $donnees = []) { $this->html = view($vue, $donnees)->render(); return $this; }
+            public function setPaper(...$x) { return $this; }
+            public function download(...$x) { return response($this->html); }
+        });
+        $this->loginAs($this->caissiere);
+
+        return $this->get(route('article.export.pdf', $dates));
+    }
+
+    public function test_l_export_des_ventes_respecte_les_dates_choisies(): void
+    {
+        $this->creerVentes('Veille', '2026-03-09 23:59:59');
+        $this->creerVentes('Premier jour', '2026-03-10 00:00:00');
+        $this->creerVentes('Dernier jour', '2026-03-12 23:59:59');
+        $this->creerVentes('Lendemain', '2026-03-13 00:00:00');
+
+        $this->exporterVentes(['debut' => '2026-03-10', 'fin' => '2026-03-12'])->assertOk()
+            ->assertSee('10/03/2026 → 12/03/2026')->assertSee('Premier jour')->assertSee('Dernier jour')
+            ->assertDontSee('Veille')->assertDontSee('Lendemain')
+            ->assertSee('2 vente(s)')->assertSee('2 000');
+    }
+
+    public function test_l_export_des_ventes_prend_le_mois_en_cours_par_defaut(): void
+    {
+        $this->travelTo('2026-05-20 12:00:00');
+        $this->creerVentes('Mois passé', '2026-04-30 18:00:00');
+        $this->creerVentes('Ce mois', '2026-05-01 08:00:00', 60); // plusieurs pages
+
+        $this->exporterVentes()->assertOk()->assertSee('01/05/2026 → 20/05/2026')
+            ->assertSee('60 vente(s)')->assertSee('60 000')->assertDontSee('Mois passé');
+    }
+
+    public function test_l_export_des_ventes_refuse_des_dates_impossibles_ou_trop_de_ventes(): void
+    {
+        $this->exporterVentes(['debut' => '2026-03-12', 'fin' => '2026-03-10'])
+            ->assertRedirect(route('article'))->assertSessionHas('error');
+        $this->exporterVentes(['debut' => 'hier'])->assertRedirect()->assertSessionHas('error');
+
+        $this->creerVentes('Écran', '2026-03-10 10:00:00', 1001);
+        $this->exporterVentes(['debut' => '2026-03-01', 'fin' => '2026-03-31'])
+            ->assertRedirect(route('article'))->assertSessionHas('error', fn($m) => str_contains($m, '1 001'));
+    }
+
+    public function test_la_page_des_ventes_propose_le_choix_des_dates(): void
+    {
+        $this->travelTo('2026-05-20 12:00:00');
+        $this->loginAs($this->caissiere);
+
+        $html = $this->get(route('article'))->assertOk()->getContent();
+        $formulaire = substr($html, strpos($html, 'action="' . route('article.export.pdf') . '"'));
+        $formulaire = substr($formulaire, 0, strpos($formulaire, '</form>'));
+
+        $this->assertMatchesRegularExpression('/type="date" name="debut" value="2026-05-01"/', $formulaire);
+        $this->assertMatchesRegularExpression('/type="date" name="fin" value="2026-05-20"/', $formulaire);
+    }
 }

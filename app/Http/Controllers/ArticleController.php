@@ -21,6 +21,9 @@ class ArticleController extends Controller
 {
     use PdfHelperTrait;
 
+    /** Au-delà, fabriquer le PDF prend trop de temps et de mémoire (1 000 ventes : environ 15 s et 160 Mo). */
+    private const MAX_VENTES_PDF = 1000;
+
     public function __construct(
         private SaleService $saleService,
         private CashSessionService $cashSessionService,
@@ -324,17 +327,34 @@ class ArticleController extends Controller
     public function exportPdf(Request $request)
     {
         $shopId = $request->attributes->get('shopId');
-        $ventes = Sale::with('client')
-            ->when($shopId, fn($q) => $q->where('shopId', $shopId))
-            ->orderByDesc('date')
-            ->get();
+        $debut  = $request->query('debut') ?: now()->startOfMonth()->toDateString();
+        $fin    = $request->query('fin') ?: now()->toDateString();
+
+        $datesValides = validator(compact('debut', 'fin'), [
+            'debut' => 'date_format:Y-m-d',
+            'fin'   => 'date_format:Y-m-d|after_or_equal:debut',
+        ])->passes();
+        if (!$datesValides) {
+            return redirect()->route('article')->with('error', 'Dates de l\'export invalides : la date « Au » doit suivre la date « Du ».');
+        }
+
+        $requete = Sale::when($shopId, fn($q) => $q->where('shopId', $shopId))
+            ->whereBetween('date', ["$debut 00:00:00", "$fin 23:59:59"]);
+
+        $nombre = $requete->count();
+        if ($nombre > self::MAX_VENTES_PDF) {
+            return redirect()->route('article')->with('error', 'Trop de ventes pour un seul PDF : '
+                . number_format($nombre, 0, ',', ' ') . ' (maximum ' . number_format(self::MAX_VENTES_PDF, 0, ',', ' ')
+                . '). Choisissez une période plus courte.');
+        }
+        $ventes = $requete->orderByDesc('date')->get();
 
         $companyInfo = $this->getCompanyInfo($shopId);
         $logoBase64  = $this->getLogoBase64();
 
-        return Pdf::loadView('exports.ventes-articles-pdf', compact('ventes', 'companyInfo', 'logoBase64'))
+        return Pdf::loadView('exports.ventes-articles-pdf', compact('ventes', 'debut', 'fin', 'companyInfo', 'logoBase64'))
             ->setPaper('a4', 'landscape')
-            ->download('ventes-articles-' . now()->format('Y-m-d') . '.pdf');
+            ->download("ventes-articles-{$debut}-au-{$fin}.pdf");
     }
 
     private function resolveMoyenPaiement(array $lignes): ?string

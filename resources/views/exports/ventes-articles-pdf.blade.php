@@ -6,6 +6,7 @@
 * { margin:0; padding:0; box-sizing:border-box; }
 body { font-family: DejaVu Sans, sans-serif; font-size:10px; color:#1e293b; padding:24px; }
 table { width:100%; border-collapse:collapse; font-size:9px; }
+.ventes { table-layout:fixed; }
 thead th { background:#f1f5f9; padding:6px 8px; text-align:left; font-size:8px; text-transform:uppercase; color:#64748b; font-weight:700; border-bottom:1px solid #cbd5e1; }
 thead th.right { text-align:right; }
 tbody tr:nth-child(even) { background:#f8fafc; }
@@ -24,21 +25,23 @@ tfoot td.right { text-align:right; }
 @php $reportTitle = 'VENTES D\'ARTICLES'; @endphp
 @include('reports._pdf_header')
 
-<table>
+{{-- Un tableau par page : un seul grand tableau prend deux fois plus de temps et de mémoire. --}}
+@foreach($ventes->chunk(20) as $page)
+<table class="ventes" style="{{ $loop->last ? '' : 'page-break-after:always;' }}">
     <thead>
         <tr>
-            <th>Date</th>
-            <th>Article</th>
-            <th>Client</th>
-            <th class="right">Qté</th>
-            <th class="right">Prix unit. (F)</th>
-            <th class="right">Total (F)</th>
-            <th>Mode paiement</th>
-            <th>Statut</th>
+            <th style="width:9%;">Date</th>
+            <th style="width:25%;">Article</th>
+            <th style="width:19%;">Client</th>
+            <th class="right" style="width:6%;">Qté</th>
+            <th class="right" style="width:11%;">Prix unit. (F)</th>
+            <th class="right" style="width:11%;">Total (F)</th>
+            <th style="width:10%;">Mode paiement</th>
+            <th style="width:9%;">Statut</th>
         </tr>
     </thead>
     <tbody>
-        @forelse($ventes as $v)
+        @foreach($page as $v)
         <tr>
             <td>{{ \Carbon\Carbon::parse($v->date)->format('d/m/Y') }}</td>
             <td style="font-weight:700;">{{ $v->nom }}</td>
@@ -55,15 +58,20 @@ tfoot td.right { text-align:right; }
                 @endif
             </td>
         </tr>
-        @empty
-        <tr><td colspan="8" style="text-align:center; color:#94a3b8; padding:12px;">Aucune vente.</td></tr>
-        @endforelse
+        @endforeach
     </tbody>
+</table>
+@endforeach
+
+@if($ventes->isEmpty())
+<p style="text-align:center; color:#94a3b8; padding:12px;">Aucune vente sur cette période.</p>
+@endif
+
+<table>
     <tfoot>
         <tr>
-            <td colspan="5">TOTAL CA ({{ $ventes->count() }} vente(s))</td>
-            <td class="right" style="color:#16a34a;">{{ number_format($ventes->sum('total'), 0, ',', ' ') }}</td>
-            <td colspan="2"></td>
+            <td>TOTAL CA ({{ $ventes->count() }} vente(s))</td>
+            <td class="right" style="color:#16a34a;">{{ number_format($ventes->sum('total'), 0, ',', ' ') }} F</td>
         </tr>
     </tfoot>
 </table>
