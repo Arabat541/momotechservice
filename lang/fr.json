@@ -4,5 +4,7 @@
     "to": "à",
     "of": "sur",
     "results": "résultats",
-    "Go to page :page": "Aller à la page :page"
+    "Go to page :page": "Aller à la page :page",
+    "(and :count more error)": "(et :count autre erreur)",
+    "(and :count more errors)": "(et :count autres erreurs)"
 }

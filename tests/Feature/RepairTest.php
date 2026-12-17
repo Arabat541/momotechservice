@@ -225,6 +225,65 @@ class RepairTest extends TestCase
         }
     }
 
+    // ── Formulaire d'enregistrement, sur place et sur rendez-vous ───────────
+
+    public static function typesDeReparation(): array
+    {
+        return [
+            'sur place' => ['place', 'Nouvelle Réparation sur Place', ['En cours', 'Terminé'], false],
+            'sur RDV'   => ['rdv', 'Nouvelle Réparation sur RDV', ['En attente', 'En cours', 'Terminé'], true],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('typesDeReparation')]
+    public function test_le_formulaire_propose_et_enregistre_le_bon_type(string $type, string $titre, array $statuts, bool $avecDate): void
+    {
+        $this->ouvrirCaisse();
+        $this->loginAs($this->caissiere, $this->shop);
+        $html = $this->get(route("reparations.$type"))->assertOk()->assertSee("<h1 class=\"text-xl font-semibold text-gray-800\">$titre</h1>", false)->getContent();
+        preg_match('#<form [^>]*id="repairForm">.*?</form>#s', $html, $form);
+        preg_match_all('#<(?:input|select)[^>]* name="([^":]+)"#', $form[0], $champs);
+        preg_match('#<select name="statut_reparation".*?</select>#s', $form[0], $liste);
+        preg_match_all('#<option value="([^"]+)"#', $liste[0], $options);
+
+        $this->assertSame($statuts, $options[1]);
+        $this->assertSame($avecDate, in_array('date_rendez_vous', $champs[1]));
+        $this->assertSame($avecDate, str_contains($html, 'id="prevRdvDate"'));
+        foreach (['type_reparation', 'numeroReparation', 'client_nom', 'client_telephone', 'appareil_marque_modele', 'panne_description[]', 'panne_montant[]'] as $champ) {
+            $this->assertContains($champ, $champs[1]);
+        }
+
+        // Envoi tel que le fait la page : valeurs déjà remplies + saisie de la caissière.
+        preg_match_all('#<input type="(?:hidden|text|date)" name="(type_reparation|numeroReparation|date_rendez_vous)"\s+value="([^"]*)"#', $form[0], $remplis);
+        $this->postJson(route('reparations.store'), array_combine($remplis[1], $remplis[2]) + [
+            'client_nom' => 'Awa', 'client_telephone' => '0700000001', 'appareil_marque_modele' => 'Samsung A50',
+            'statut_reparation' => $statuts[0], 'panne_description' => ['Écran'], 'panne_montant' => [5000],
+        ])->assertOk()->assertJson(['success' => true]);
+
+        $repair = Repair::where('shopId', $this->shop->id)->sole();
+        $this->assertSame([$type, $statuts[0]], [$repair->type_reparation, $repair->statut_reparation]);
+        $this->assertSame($avecDate ? now()->addDay()->toDateString() : null, $repair->date_rendez_vous?->toDateString());
+        $this->assertEquals(5000, $repair->total_reparation);
+    }
+
+    /** La page envoie le formulaire en arrière-plan et affiche « message » : il doit arriver, et en français. */
+    public function test_la_page_recoit_la_vraie_raison_d_un_refus(): void
+    {
+        $this->loginAs($this->caissiere, $this->shop);
+        $saisie = ['type_reparation' => 'place', 'client_nom' => 'Awa', 'client_telephone' => '0700000001', 'appareil_marque_modele' => 'Samsung A50'];
+
+        $this->postJson(route('reparations.store'), $saisie)->assertStatus(422)
+            ->assertJson(['message' => 'La caisse doit être ouverte avant d\'enregistrer une réparation.']);
+
+        $this->ouvrirCaisse();
+        $this->assertSame(
+            'Le champ « nom du client » est obligatoire. (et 1 autre erreur)',
+            $this->postJson(route('reparations.store'), ['client_nom' => '', 'client_telephone' => ''] + $saisie)->assertStatus(422)->json('message'),
+        );
+        $this->assertStringEndsWith('(et 2 autres erreurs)', $this->postJson(route('reparations.store'), ['type_reparation' => 'place'])->json('message'));
+        $this->assertSame(0, Repair::where('shopId', $this->shop->id)->count());
+    }
+
     // ── Annulation et suppression ───────────────────────────────────────────
 
     private function ouvrirCaisse(int $ilYaJours = 0): CashSession

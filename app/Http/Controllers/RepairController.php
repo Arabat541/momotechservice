@@ -65,28 +65,36 @@ class RepairController extends Controller
 
     public function createPlace(Request $request)
     {
-        $shopId = $request->attributes->get('shopId');
-        $stocks = Stock::when($shopId, fn($q) => $q->where('shopId', $shopId))->where('quantite', '>', 0)->get();
-        $numero = 'REP-' . strtoupper(Str::random(8));
-        $settings = Settings::where('shopId', $shopId)->first();
-
-        return view('dashboard.reparations-place', compact('stocks', 'numero', 'settings'));
+        return $this->formulaireCreation($request, rdv: false);
     }
 
     public function createRdv(Request $request)
+    {
+        return $this->formulaireCreation($request, rdv: true);
+    }
+
+    private function formulaireCreation(Request $request, bool $rdv)
     {
         $shopId = $request->attributes->get('shopId');
         $stocks = Stock::when($shopId, fn($q) => $q->where('shopId', $shopId))->where('quantite', '>', 0)->get();
         $numero = 'REP-' . strtoupper(Str::random(8));
         $settings = Settings::where('shopId', $shopId)->first();
 
-        return view('dashboard.reparations-rdv', compact('stocks', 'numero', 'settings'));
+        return view('dashboard.reparation-nouvelle', compact('stocks', 'numero', 'settings', 'rdv'));
+    }
+
+    /** La page envoie le formulaire en arrière-plan : sans réponse JSON, elle afficherait « Erreur réseau ». */
+    private function refuserCreation(Request $request, string $message)
+    {
+        return $request->expectsJson()
+            ? response()->json(['message' => $message], 422)
+            : back()->with('error', $message);
     }
 
     public function store(Request $request)
     {
         if (!$request->attributes->get('shopId')) {
-            return back()->with('error', 'Aucune boutique sélectionnée.');
+            return $this->refuserCreation($request, 'Aucune boutique sélectionnée.');
         }
 
         $validated = $request->validate([
@@ -117,7 +125,7 @@ class RepairController extends Controller
         $session = $this->cashSessionService->sessionOuverte($shopId);
 
         if (!$session) {
-            return back()->with('error', 'La caisse doit être ouverte avant d\'enregistrer une réparation.');
+            return $this->refuserCreation($request, 'La caisse doit être ouverte avant d\'enregistrer une réparation.');
         }
 
         // Calculer montant_paye depuis lignes[] si présent
