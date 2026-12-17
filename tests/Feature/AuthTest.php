@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Shop;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
@@ -105,5 +106,21 @@ class AuthTest extends TestCase
         $response = $this->get('/dashboard');
 
         $response->assertRedirect('/connexion');
+    }
+
+    public function test_aucune_connexion_possible_en_dehors_du_site(): void
+    {
+        // Identifiant en chiffres : la table des jetons de l'ancienne API n'accepte que des nombres.
+        $patron = $this->makeUser(['id' => '123456', 'two_factor_enabled' => true, 'google2fa_secret' => 'SECRET']);
+
+        // L'ancienne API ne demandait pas le code de double authentification.
+        $this->postJson('/api/login', ['email' => $patron->email, 'password' => 'password123'])->assertNotFound();
+
+        // Un jeton créé avant la suppression de l'API n'ouvre plus rien.
+        $id = DB::table('personal_access_tokens')->insertGetId([
+            'tokenable_type' => User::class, 'tokenable_id' => $patron->id, 'name' => 'api',
+            'token' => hash('sha256', 'ancien-jeton'), 'abilities' => '["*"]',
+        ]);
+        $this->withToken("$id|ancien-jeton")->get('/dashboard')->assertRedirect('/connexion');
     }
 }

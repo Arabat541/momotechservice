@@ -166,40 +166,4 @@ class AuthController extends Controller
 
         return redirect()->route('login')->with('success', 'Mot de passe réinitialisé. Connectez-vous.');
     }
-
-    public function apiLogin(Request $request)
-    {
-        $request->validate([
-            'email'    => 'required|email|max:255',
-            'password' => 'required|max:255',
-        ]);
-
-        $user = User::where('email', $request->email)->first();
-        if (!$user || !Hash::check($request->password, $user->password)) {
-            return response()->json(['error' => 'Email ou mot de passe incorrect'], 401);
-        }
-
-        // Révoquer les anciens tokens de l'appareil si nom fourni
-        $deviceName = $request->input('device_name', 'api');
-        $user->tokens()->where('name', $deviceName)->delete();
-
-        $token = $user->createToken($deviceName, ['*'], now()->addMinutes(config('sanctum.expiration', 60)));
-
-        return response()->json([
-            'token' => $token->plainTextToken,
-            'user'  => [
-                'id'     => $user->id,
-                'email'  => $user->email,
-                'nom'    => $user->nom,
-                'prenom' => $user->prenom,
-                'role'   => $user->role,
-            ],
-        ]);
-    }
-
-    public function apiLogout(Request $request)
-    {
-        $request->user()?->currentAccessToken()?->delete();
-        return response()->json(['message' => 'Déconnecté.']);
-    }
 }
