@@ -22,6 +22,9 @@ class StockService
     public function reapprovisionner(Stock $stock, int $qte, float $prixUnitaire, string $shopId, ?string $fournisseur, ?string $note): Stock
     {
         $fresh = DB::transaction(function () use ($stock, $qte, $prixUnitaire, $shopId, $fournisseur, $note) {
+            // Relire sous verrou : une vente a pu changer la quantité depuis la lecture de l'article.
+            $stock = Stock::withoutGlobalScopes()->lockForUpdate()->findOrFail($stock->id);
+
             $ancienneQte   = $stock->quantite;
             $ancienPrix    = $stock->prixAchat;
             $nouvelleQte   = $ancienneQte + $qte;

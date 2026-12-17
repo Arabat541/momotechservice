@@ -284,4 +284,24 @@ class SupplierTest extends TestCase
         $this->get(route('purchase-invoices.create'))
             ->assertRedirect(route('purchase-invoices.index'))->assertSessionHas('error');
     }
+
+    public function test_un_reapprovisionnement_garde_la_vente_faite_au_meme_moment(): void
+    {
+        $stock = Stock::create([
+            'shopId' => $this->shop->id, 'nom' => 'Batterie', 'categorie' => 'piece_detachee',
+            'quantite' => 10, 'prixAchat' => 1000, 'prixVente' => 3000,
+        ]);
+
+        // Le réapprovisionnement a lu l'article (10 en stock), puis une vente en retire 2.
+        $lu = Stock::findOrFail($stock->id);
+        $stock->decrement('quantite', 2);
+        app(\App\Services\StockService::class)->reapprovisionner($lu, 8, 2000, $this->shop->id, null, null);
+
+        $stock->refresh();
+        $this->assertSame(16, $stock->quantite);       // 10 - 2 + 8
+        $this->assertEquals(1500, $stock->prixAchat);  // moyenne de 8 à 1000 et 8 à 2000
+        $this->assertDatabaseHas('Reapprovisionnement', [
+            'stockId' => $stock->id, 'ancienneQuantite' => 8, 'nouvelleQuantite' => 16,
+        ]);
+    }
 }
