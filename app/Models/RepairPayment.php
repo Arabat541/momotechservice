@@ -4,6 +4,9 @@ namespace App\Models;
 
 class RepairPayment extends BaseModel
 {
+    /** Moyens de paiement qui n'entrent pas dans la caisse. */
+    public const HORS_CAISSE = ['cheque', 'virement'];
+
     protected $table = 'repair_payments';
 
     protected $fillable = [

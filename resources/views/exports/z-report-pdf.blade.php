@@ -88,6 +88,7 @@ $session = $report['session'];
         <tr class="recap-row"><td>Fonds à l'ouverture</td><td class="right">{{ number_format($report['montant_ouverture'], 0, ',', ' ') }}</td></tr>
         <tr class="recap-row"><td>Remboursements de dettes</td><td class="right">{{ number_format($report['total_remboursements_dettes'], 0, ',', ' ') }}</td></tr>
         <tr class="recap-row"><td>Total encaissé (ventes comptant + acomptes + réparations + dettes)</td><td class="right" style="color:#16a34a; font-weight:700;">{{ number_format($report['total_encaisse'], 0, ',', ' ') }}</td></tr>
+        <tr class="recap-row"><td>Chèques et virements (hors caisse)</td><td class="right">{{ $report['total_hors_caisse'] > 0 ? '−' : '' }}{{ number_format($report['total_hors_caisse'], 0, ',', ' ') }}</td></tr>
         <tr class="recap-row"><td>Argent rendu (ventes annulées)</td><td class="right" style="color:#b91c1c;">{{ $report['total_rendu'] > 0 ? '−' : '' }}{{ number_format($report['total_rendu'], 0, ',', ' ') }}</td></tr>
         <tr class="recap-row"><td>Attendu en caisse</td><td class="right" style="font-weight:700;">{{ number_format($report['montant_fermeture_attendu'] ?? 0, 0, ',', ' ') }}</td></tr>
         <tr class="recap-row"><td>Réel compté</td><td class="right" style="font-weight:700;">{{ number_format($report['montant_fermeture_reel'] ?? 0, 0, ',', ' ') }}</td></tr>

@@ -244,7 +244,7 @@ class ClientController extends Controller
 
         $validated = $request->validate([
             'lignes'           => ['required', 'array', 'min:1', 'max:10'],
-            'lignes.*.moyen'   => ['required', 'string', 'in:especes,orange_money,moov_money,wave,mtn_money,cheque,virement'],
+            'lignes.*.moyen'   => ['required', 'string', 'in:especes,orange_money,moov_money,wave,mtn_money'],
             'lignes.*.montant' => ['required', 'numeric', 'min:0.01', 'max:9999999'],
             'notes'            => ['nullable', 'string', 'max:500'],
         ]);

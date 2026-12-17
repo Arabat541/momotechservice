@@ -6,6 +6,8 @@ use App\Models\CashSession;
 use App\Models\Client;
 use App\Models\CreditTransaction;
 use App\Models\PendingSale;
+use App\Models\Repair;
+use App\Models\RepairPayment;
 use App\Models\Sale;
 use App\Models\Shop;
 use App\Models\Stock;
@@ -317,6 +319,53 @@ class ProductionBugsTest extends TestCase
 
         $this->assertStringContainsString('À rendre au client : 7 000 F', session('success'));
         $this->assertEquals(0, $this->fermerCaisse($caisse, 3000)->ecart);
+    }
+
+    public function test_cheques_et_virements_des_reparations_restent_hors_caisse(): void
+    {
+        $caisse = $this->ouvrirCaisse(1000);
+        $repair = Repair::create([
+            'shopId' => $this->shop->id, 'numeroReparation' => 'REP-TEST-1', 'type_reparation' => 'place',
+            'client_nom' => 'Client', 'client_telephone' => '0700000098', 'appareil_marque_modele' => 'Samsung A50',
+            'pannes_services' => [], 'pieces_rechange_utilisees' => [], 'total_reparation' => 12500,
+            'montant_paye' => 12500, 'reste_a_payer' => 0, 'statut_reparation' => 'En cours',
+            'date_creation' => now(), 'userId' => $this->caissiere->id, 'etat_paiement' => 'Soldé',
+        ]);
+        // Un moyen non renseigné reste compté dans la caisse.
+        foreach ([['especes', 3000], [null, 500], ['cheque', 7000], ['virement', 2000]] as [$moyen, $montant]) {
+            RepairPayment::create([
+                'repair_id' => $repair->id, 'montant' => $montant, 'moyen' => $moyen,
+                'created_by' => $this->caissiere->id, 'cash_session_id' => $caisse->id,
+            ]);
+        }
+
+        $this->assertEquals(0, $this->fermerCaisse($caisse, 4500)->ecart);
+        $this->loginAs($this->caissiere);
+        $this->get(route('caisse.z-report', $caisse->id))->assertOk()
+            ->assertSeeInOrder(['Total encaissé', '12 500 F', 'Chèques et virements', '9 000 F', 'Montant attendu en caisse', '4 500 F']);
+        $this->get(route('caisse.z-report.pdf', $caisse->id))->assertOk();
+    }
+
+    public function test_cheque_et_virement_refuses_pour_une_dette_ou_une_vente_en_attente(): void
+    {
+        $client = $this->creerRevendeur(solde: 5000);
+        $stock  = $this->creerStock();
+        $vente  = $this->creerVenteEnAttente($client);
+        $vente->lines()->create(['stock_id' => $stock->id, 'stock_nom' => $stock->nom, 'quantite' => 1, 'prix_unitaire' => 7000]);
+        $this->ouvrirCaisse();
+        $this->loginAs($this->caissiere);
+
+        foreach (['cheque', 'virement'] as $moyen) {
+            $this->post(route('clients.remboursement', $client->id), [
+                'lignes' => [['moyen' => $moyen, 'montant' => 1000]],
+            ])->assertSessionHasErrors('lignes.0.moyen');
+            $this->post(route('pending-sales.valider', $vente->id), [
+                'lignes_moyens' => [['moyen' => $moyen, 'montant' => 7000]],
+            ])->assertSessionHasErrors('lignes_moyens.0.moyen');
+        }
+
+        $this->assertEquals(5000, $client->fresh()->solde_credit);
+        $this->assertSame('en_attente', $vente->fresh()->statut);
     }
 
     // ── 3. Suppression d'un article transféré ───────────────────────────────

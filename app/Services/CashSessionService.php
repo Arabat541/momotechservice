@@ -77,7 +77,10 @@ class CashSessionService
         // Paiements de réparations directement imputés à cette session via repair_payments.cash_session_id.
         // Couvre les paiements à la création, les acomptes et les soldes — quelle que soit la session
         // d'ouverture de la réparation.
-        $totalRepairPayments = RepairPayment::where('cash_session_id', $session->id)->sum('montant');
+        // Chèques et virements exclus ; un moyen non renseigné (NULL) reste compté.
+        $totalRepairPayments = RepairPayment::where('cash_session_id', $session->id)
+            ->where(fn ($q) => $q->whereNull('moyen')->orWhereNotIn('moyen', RepairPayment::HORS_CAISSE))
+            ->sum('montant');
 
         $totalDettes = $session->remboursementsDette()->sum('montant');
 

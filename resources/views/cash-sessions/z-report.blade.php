@@ -120,6 +120,10 @@
                 <td class="px-4 py-2 border border-gray-300 text-right font-bold text-lg text-blue-700">{{ number_format($report['total_encaisse'], 0, ',', ' ') }} F</td>
             </tr>
             <tr class="border-b border-gray-200">
+                <td class="px-4 py-2 border border-gray-300">Chèques et virements (hors caisse)</td>
+                <td class="px-4 py-2 border border-gray-300 text-right">{{ $report['total_hors_caisse'] > 0 ? '−' : '' }}{{ number_format($report['total_hors_caisse'], 0, ',', ' ') }} F</td>
+            </tr>
+            <tr class="border-b border-gray-200">
                 <td class="px-4 py-2 border border-gray-300">Argent rendu (ventes annulées)</td>
                 <td class="px-4 py-2 border border-gray-300 text-right">{{ $report['total_rendu'] > 0 ? '−' : '' }}{{ number_format($report['total_rendu'], 0, ',', ' ') }} F</td>
             </tr>

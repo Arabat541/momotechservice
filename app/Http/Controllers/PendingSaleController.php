@@ -166,7 +166,7 @@ class PendingSaleController extends Controller
         $validated = $request->validate([
             'montant_paye'           => 'nullable|numeric|min:0|max:99999999',
             'lignes_moyens'          => 'nullable|array|max:10',
-            'lignes_moyens.*.moyen'  => 'required_with:lignes_moyens|in:especes,orange_money,moov_money,wave,mtn_money,cheque,virement',
+            'lignes_moyens.*.moyen'  => 'required_with:lignes_moyens|in:especes,orange_money,moov_money,wave,mtn_money',
             'lignes_moyens.*.montant'=> 'required_with:lignes_moyens|numeric|min:0.01|max:99999999',
         ]);
 

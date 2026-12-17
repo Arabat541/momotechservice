@@ -97,6 +97,7 @@ class CashSessionController extends Controller
             'total_paiements_reparations' => $repairPayments->sum('montant'),
             'total_encaisse'              => $session->sales->sum('montant_paye') + $repairPayments->sum('montant') + $totalDettes,
             'total_remboursements_dettes' => $totalDettes,
+            'total_hors_caisse'           => $repairPayments->whereIn('moyen', RepairPayment::HORS_CAISSE)->sum('montant'),
             'total_rendu'                 => $session->refunds->sum('montant'),
             'montant_ouverture'           => $session->montant_ouverture,
             'montant_fermeture_attendu'   => $session->montant_fermeture_attendu,
