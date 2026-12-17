@@ -2,13 +2,19 @@
 @section('page-title', 'Clients')
 
 @section('content')
-<div class="space-y-6">
+<div class="space-y-6" x-data="{ effacer: false }">
     <div class="flex items-center justify-between">
         <div>
             <h1 class="text-2xl font-bold text-gray-900">Clients</h1>
             <p class="text-gray-500 text-sm mt-1">{{ $clients->total() }} client(s) enregistré(s)</p>
         </div>
         <div class="flex items-center gap-2">
+            @if(session('user_role') === 'patron')
+            <button type="button" @click="effacer = !effacer"
+                class="border border-red-300 text-red-700 hover:bg-red-50 px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2">
+                <i class="fas fa-user-slash"></i> Effacer les données d'un client
+            </button>
+            @endif
             <a href="{{ route('clients.export.pdf') }}"
                class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2">
                 <i class="fas fa-file-pdf"></i> Exporter PDF
@@ -18,6 +24,32 @@
             </a>
         </div>
     </div>
+
+    {{-- Droit à l'effacement (patron) --}}
+    @if(session('user_role') === 'patron')
+    <div x-show="effacer" x-cloak x-transition class="bg-red-50 border border-red-200 rounded-xl p-4">
+        <form method="POST" action="{{ route('rgpd.anonymize') }}"
+              onsubmit="return confirm('Effacer définitivement le nom et le numéro du client ' + this.telephone.value + ' ?\n\nCette action ne peut pas être annulée.')">
+            @csrf
+            <p class="text-sm text-red-800 mb-3">
+                À utiliser quand un client demande l'effacement de ses données. Son nom et son numéro sont effacés
+                <strong>{{ session('current_shop_id') ? 'dans cette boutique' : 'dans toutes les boutiques' }}</strong>,
+                sans retour possible. Les montants sont gardés.
+            </p>
+            <div class="flex flex-wrap items-end gap-3">
+                <div>
+                    <label for="effacer-telephone" class="block text-xs font-medium text-red-800 mb-1">Numéro de téléphone du client</label>
+                    <input type="tel" id="effacer-telephone" name="telephone" required minlength="7" maxlength="30" autocomplete="off"
+                        class="border border-red-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-red-500">
+                </div>
+                <button type="submit" class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
+                    Effacer définitivement
+                </button>
+                <button type="button" @click="effacer = false" class="text-gray-600 hover:text-gray-800 px-4 py-2 text-sm">Annuler</button>
+            </div>
+        </form>
+    </div>
+    @endif
 
     <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-4">
         <form method="GET" class="flex flex-wrap gap-3 items-end">
