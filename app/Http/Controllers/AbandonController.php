@@ -6,6 +6,7 @@ use App\Models\Repair;
 use App\Models\Stock;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use App\Traits\PdfHelperTrait;
 use Illuminate\Support\Str;
 
@@ -50,34 +51,38 @@ class AbandonController extends Controller
 
     public function mettreEnVente(Request $request, string $id)
     {
-        $shopId  = $request->attributes->get('shopId');
-        $repair  = Repair::findOrFail($id);
-        $user    = $request->attributes->get('user');
-
-        if ($repair->date_retrait || $repair->statut_reparation !== 'Terminé') {
-            return back()->with('error', 'Cette réparation n\'est pas éligible à la mise en vente.');
-        }
-
         $validated = $request->validate([
             'nom_article'  => 'required|string|max:200',
             'prix_vente'   => 'required|numeric|min:0|max:99999999',
-            'categorie'    => 'required|in:telephone,accessoire,piece_detachee,autre',
+            'categorie'    => 'required|in:telephone,accessoire,piece_detachee',
         ]);
 
-        // Créer un article en stock dans la boutique de la réparation
-        Stock::create([
-            'id'         => Str::random(25),
-            'shopId'     => $repair->shopId,
-            'nom'        => $validated['nom_article'],
-            'categorie'  => $validated['categorie'],
-            'quantite'   => 1,
-            'prixAchat'  => $repair->total_reparation ?? 0,
-            'prixVente'  => $validated['prix_vente'],
-        ]);
+        return DB::transaction(function () use ($id, $validated) {
+            // Lue avec verrou : un double-clic ne doit pas créer deux articles.
+            $repair = Repair::lockForUpdate()->findOrFail($id);
 
-        $repair->update(['mis_en_vente' => true]);
+            if ($repair->mis_en_vente) {
+                return back()->with('error', 'Cet appareil est déjà mis en vente.');
+            }
+            if ($repair->date_retrait || $repair->statut_reparation !== 'Terminé') {
+                return back()->with('error', 'Cette réparation n\'est pas éligible à la mise en vente.');
+            }
 
-        return back()->with('success', "Appareil mis en vente dans le stock.");
+            // Créer un article en stock dans la boutique de la réparation
+            Stock::create([
+                'id'         => Str::random(25),
+                'shopId'     => $repair->shopId,
+                'nom'        => $validated['nom_article'],
+                'categorie'  => $validated['categorie'],
+                'quantite'   => 1,
+                'prixAchat'  => $repair->total_reparation ?? 0,
+                'prixVente'  => $validated['prix_vente'],
+            ]);
+
+            $repair->update(['mis_en_vente' => true]);
+
+            return back()->with('success', "Appareil mis en vente dans le stock.");
+        });
     }
 
     public function setDateLimite(Request $request, string $id)

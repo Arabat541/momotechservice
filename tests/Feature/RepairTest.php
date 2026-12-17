@@ -500,4 +500,51 @@ class RepairTest extends TestCase
         $this->assertEquals(9000, $repair->fresh()->reste_a_payer);
         $this->assertEquals(0, app(CashSessionService::class)->fermer($caisse, 15000)->ecart);
     }
+
+    private function creerAppareilAbandonne(): Repair
+    {
+        $this->ouvrirCaisse();
+        $repair = $this->creerReparation($this->creerStock());
+        $repair->update(['statut_reparation' => 'Terminé', 'date_terminee' => now()->subDays(60)]);
+        $this->loginAs($this->patron, $this->shop);
+
+        return $repair;
+    }
+
+    private function mettreEnVente(Repair $repair, string $categorie = 'telephone')
+    {
+        return $this->post(route('abandons.mettre-en-vente', $repair->id), [
+            'nom_article' => 'Samsung A50 abandonné', 'prix_vente' => 30000, 'categorie' => $categorie,
+        ]);
+    }
+
+    public function test_un_appareil_abandonne_n_est_mis_en_vente_qu_une_fois(): void
+    {
+        $repair   = $this->creerAppareilAbandonne();
+        $requetes = [];
+        \Illuminate\Support\Facades\DB::listen(function ($q) use (&$requetes) { $requetes[] = $q->sql; });
+
+        $this->mettreEnVente($repair)->assertSessionHas('success');
+        $this->mettreEnVente($repair)->assertSessionHas('error');
+
+        $this->assertSame(1, Stock::where('nom', 'Samsung A50 abandonné')->count());
+        $this->assertTrue($repair->fresh()->mis_en_vente);
+        // Deux clics au même instant : le second doit attendre la fin du premier.
+        $this->assertNotEmpty(preg_grep('/from `repairs`.*for update/', $requetes), 'La réparation est lue sans verrou.');
+    }
+
+    public function test_chaque_categorie_proposee_pour_la_mise_en_vente_est_acceptee(): void
+    {
+        $repair = $this->creerAppareilAbandonne();
+        $html   = $this->get(route('abandons.index'))->assertOk()->getContent();
+        preg_match('/<select name="categorie".*?<\/select>/s', $html, $liste);
+        preg_match_all('/<option value="([^"]+)"/', $liste[0], $categories);
+        $this->assertNotEmpty($categories[1]);
+
+        foreach ($categories[1] as $categorie) {
+            Repair::whereKey($repair->id)->update(['mis_en_vente' => false]);
+            $this->mettreEnVente($repair, $categorie)->assertSessionHas('success');
+            $this->assertDatabaseHas('stocks', ['nom' => 'Samsung A50 abandonné', 'categorie' => $categorie]);
+        }
+    }
 }

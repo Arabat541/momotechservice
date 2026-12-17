@@ -145,7 +145,6 @@
                                     <option value="telephone">Téléphone</option>
                                     <option value="accessoire">Accessoire</option>
                                     <option value="piece_detachee">Pièce détachée</option>
-                                    <option value="autre">Autre</option>
                                 </select>
                             </div>
                             <div>
