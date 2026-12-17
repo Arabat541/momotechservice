@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\PurchaseOrder;
+use App\Models\Reapprovisionnement;
 use App\Models\Shop;
 use App\Models\Stock;
 use App\Models\Supplier;
@@ -120,6 +121,78 @@ class PurchaseOrderTest extends TestCase
 
         $this->assertSame($boutique->id, $second->shopId);
         $this->assertSame((int) substr($premier->numero, -4) + 1, (int) substr($second->numero, -4));
+    }
+
+    /** Bon déjà envoyé : 20 batteries au prix estimé donné, pour un article à 10 en stock et 1 000 F. */
+    private function bonEnvoye(?int $prixEstime): PurchaseOrder
+    {
+        $this->stock->update(['quantite' => 10, 'prixAchat' => 1000]);
+        $bon = $this->creerBon();
+        $bon->lines->first()->update(['quantite_commandee' => 20, 'prix_unitaire_estime' => $prixEstime ?? 0]);
+        $bon->update(['statut' => 'envoye']);
+
+        return $bon->fresh('lines');
+    }
+
+    /** Le prix proposé par la page dans le formulaire de réception. */
+    private function prixPropose(PurchaseOrder $bon): ?string
+    {
+        $html = $this->get(route('purchase-orders.show', $bon->id))->assertOk()->getContent();
+        preg_match('/name="prix\[' . $bon->lines->first()->id . '\]"[^>]*value="([^"]*)"/', $html, $prix);
+
+        return $prix[1] ?? null;
+    }
+
+    private function recevoir(PurchaseOrder $bon, int $quantite, array $prix = [])
+    {
+        return $this->post(route('purchase-orders.reception', $bon->id), ['receptions' => [$bon->lines->first()->id => $quantite]] + $prix);
+    }
+
+    public function test_une_reception_recalcule_le_prix_d_achat_moyen(): void
+    {
+        $bon  = $this->bonEnvoye(2000);
+        $prix = $this->prixPropose($bon);
+        $this->assertSame('2000', $prix);
+
+        $this->recevoir($bon, 10, ['prix' => [$bon->lines->first()->id => $prix]])->assertSessionHas('success');
+        $this->stock->refresh();
+        $this->assertSame(20, $this->stock->quantite);
+        $this->assertEquals(1500, $this->stock->prixAchat);          // 10 à 1000 et 10 à 2000
+
+        // Le vrai prix a changé à la deuxième livraison.
+        $this->recevoir($bon, 10, ['prix' => [$bon->lines->first()->id => 3000]])->assertSessionHas('success');
+        $this->stock->refresh();
+        $this->assertSame(30, $this->stock->quantite);
+        $this->assertEquals(2000, $this->stock->prixAchat);          // 20 à 1500 et 10 à 3000
+        $this->assertEquals(1000, $this->stock->beneficeNetAttendu); // vendu 3000
+
+        // Les deux livraisons sont dans l'historique de l'article, reliées au fournisseur.
+        $historique = Reapprovisionnement::where('stockId', $this->stock->id)->orderBy('nouvelleQuantite')->get();
+        $this->assertEquals([2000, 3000], $historique->pluck('prixAchatUnitaire')->all());
+        $this->assertSame([$this->supplier->id], $historique->pluck('supplier_id')->unique()->all());
+        $this->assertStringContainsString($bon->numero, $historique->first()->note);
+        $this->assertSame('recu', $bon->fresh()->statut);
+    }
+
+    public function test_sans_prix_estime_la_reception_garde_le_prix_d_achat_de_l_article(): void
+    {
+        $bon = $this->bonEnvoye(null);
+        $this->assertSame('1000', $this->prixPropose($bon));
+
+        $this->recevoir($bon, 10)->assertSessionHas('success');
+
+        $this->assertEquals([20, 1000], [$this->stock->fresh()->quantite, $this->stock->fresh()->prixAchat]);
+        $this->assertSame(1, Reapprovisionnement::where('stockId', $this->stock->id)->count());
+    }
+
+    public function test_un_prix_negatif_est_refuse_a_la_reception(): void
+    {
+        $bon = $this->bonEnvoye(2000);
+
+        $this->recevoir($bon, 10, ['prix' => [$bon->lines->first()->id => -5]])
+            ->assertSessionHasErrors(['prix.' . $bon->lines->first()->id => 'Le champ « prix d\'achat » doit être au moins égal à 0.']);
+
+        $this->assertSame(10, $this->stock->fresh()->quantite);
     }
 
     public function test_l_export_pdf_de_la_liste_fonctionne(): void

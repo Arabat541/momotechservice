@@ -4,11 +4,12 @@ namespace App\Services;
 
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderLine;
-use App\Models\Stock;
 use Illuminate\Support\Facades\DB;
 
 class PurchaseOrderService
 {
+    public function __construct(private StockService $stockService) {}
+
     public function creer(array $validated, ?string $shopId, string $createdBy): PurchaseOrder
     {
         if (!$shopId) {
@@ -51,10 +52,11 @@ class PurchaseOrderService
      * @param array $receptions  Quantités reçues maintenant, par ligne.
      * @param array $dejaRecues  Quantités déjà reçues affichées à l'écran, par ligne. Si elles ont changé,
      *                           la réception est refusée : c'est un double-clic ou une page périmée.
+     * @param array $prix        Prix d'achat réels, par ligne. À défaut : PurchaseOrderLine::prixPropose().
      */
-    public function recevoirPartiel(PurchaseOrder $order, array $receptions, array $dejaRecues = []): PurchaseOrder
+    public function recevoirPartiel(PurchaseOrder $order, array $receptions, array $dejaRecues = [], array $prix = []): PurchaseOrder
     {
-        return DB::transaction(function () use ($order, $receptions, $dejaRecues) {
+        return DB::transaction(function () use ($order, $receptions, $dejaRecues, $prix) {
             $order = PurchaseOrder::withoutGlobalScopes()->lockForUpdate()->findOrFail($order->id);
 
             if (in_array($order->statut, ['recu', 'annule'])) {
@@ -72,10 +74,17 @@ class PurchaseOrderService
                 $qte = max(0, intval($qteRecue));
                 $line->update(['quantite_recue' => $line->quantite_recue + $qte]);
 
-                // Mise à jour du stock si lié
-                if ($line->stock_id && $qte > 0) {
-                    Stock::withoutGlobalScopes()->where('id', $line->stock_id)
-                        ->increment('quantite', $qte);
+                // Même chemin qu'un réapprovisionnement : stock, prix d'achat moyen et historique.
+                if ($line->stock && $qte > 0) {
+                    $this->stockService->reapprovisionner(
+                        $line->stock,
+                        $qte,
+                        (float) ($prix[$lineId] ?? $line->prixPropose()),
+                        $order->shopId,
+                        $order->supplier?->nom,
+                        "Bon de commande {$order->numero}",
+                        $order->supplier_id,
+                    );
                 }
             }
 

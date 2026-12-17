@@ -24,6 +24,12 @@ class PurchaseOrderLine extends BaseModel
         return $this->belongsTo(Stock::class, 'stock_id');
     }
 
+    /** Prix proposé à la réception : l'estimation, sinon le prix d'achat actuel (0 = pas d'estimation). */
+    public function prixPropose(): float
+    {
+        return $this->prix_unitaire_estime ?: (float) $this->stock?->prixAchat;
+    }
+
     public function resteARecevoir(): int
     {
         return max(0, $this->quantite_commandee - $this->quantite_recue);

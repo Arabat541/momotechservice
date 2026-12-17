@@ -95,7 +95,8 @@
             <div x-show="open" x-transition class="mt-3 bg-white rounded-xl border border-gray-200 p-4">
                 <form method="POST" action="{{ route('purchase-orders.reception', $order->id) }}" class="space-y-3">
                     @csrf
-                    <h3 class="font-medium text-gray-800 text-sm">Quantités reçues</h3>
+                    <h3 class="font-medium text-gray-800 text-sm">Quantités reçues et prix payé</h3>
+                    <p class="text-xs text-gray-500">Corrigez le prix s'il a changé : il sert à calculer le prix d'achat moyen de l'article.</p>
                     @foreach($order->lines as $line)
                     <div class="flex items-center gap-3">
                         <span class="text-sm text-gray-700 flex-1">{{ $line->designation }}</span>
@@ -103,7 +104,15 @@
                         <input type="hidden" name="deja_recues[{{ $line->id }}]" value="{{ $line->quantite_recue }}">
                         <input type="number" name="receptions[{{ $line->id }}]" min="0" max="{{ $line->resteARecevoir() }}"
                             value="{{ $line->resteARecevoir() }}"
+                            aria-label="Quantité reçue — {{ $line->designation }}"
                             class="border border-gray-300 rounded-lg px-2 py-1.5 text-sm w-20 focus:ring-2 focus:ring-green-500">
+                        @if($line->stock && $line->resteARecevoir() > 0)
+                        <span class="text-xs text-gray-400">×</span>
+                        <input type="number" name="prix[{{ $line->id }}]" min="0" step="any" required value="{{ $line->prixPropose() }}"
+                            aria-label="Prix d'achat unitaire — {{ $line->designation }}"
+                            class="border border-gray-300 rounded-lg px-2 py-1.5 text-sm w-28 focus:ring-2 focus:ring-green-500">
+                        <span class="text-xs text-gray-400">F</span>
+                        @endif
                     </div>
                     @endforeach
                     <button type="submit" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium">

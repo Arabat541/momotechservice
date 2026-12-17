@@ -230,6 +230,7 @@ return [
         'piece_quantite.*'              => 'quantité de pièces',
         'piece_stock_id.*'              => 'pièce',
         'prenom'                        => 'prénom',
+        'prix.*'                        => 'prix d\'achat',
         'prixAchat'                     => 'prix d\'achat',
         'prixAchatUnitaire'             => 'prix d\'achat',
         'prixGros'                      => 'prix de gros',
