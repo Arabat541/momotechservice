@@ -15,11 +15,6 @@ class PendingSaleLine extends Model
         'quantite'      => 'integer',
     ];
 
-    public function pendingSale()
-    {
-        return $this->belongsTo(PendingSale::class, 'pending_sale_id');
-    }
-
     public function stock()
     {
         return $this->belongsTo(Stock::class, 'stock_id')->withoutGlobalScopes();

@@ -4,8 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Client;
 use App\Models\PendingSale;
-use App\Models\PendingSaleLine;
-use App\Models\Sale;
 use App\Models\SalePayment;
 use App\Models\Stock;
 use App\Services\CashSessionService;

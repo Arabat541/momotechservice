@@ -3,11 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Repair;
-use App\Models\Stock;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use App\Traits\PdfHelperTrait;
-use Illuminate\Support\Facades\DB;
 
 class MarginController extends Controller
 {

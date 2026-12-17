@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\InventoryLine;
 use App\Models\InventorySession;
-use App\Models\Stock;
 use App\Services\InventoryService;
 use Illuminate\Http\Request;
 

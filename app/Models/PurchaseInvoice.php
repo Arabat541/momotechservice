@@ -63,11 +63,4 @@ class PurchaseInvoice extends BaseModel
         };
         $this->save();
     }
-
-    public function isEnRetard(): bool
-    {
-        return $this->date_echeance
-            && $this->date_echeance->isPast()
-            && $this->statut !== 'soldee';
-    }
 }

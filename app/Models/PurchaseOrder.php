@@ -50,11 +50,4 @@ class PurchaseOrder extends BaseModel
     {
         return in_array($this->statut, ['brouillon']);
     }
-
-    public function estEnRetard(): bool
-    {
-        return $this->date_livraison_prevue
-            && $this->date_livraison_prevue->isPast()
-            && !in_array($this->statut, ['recu', 'annule']);
-    }
 }

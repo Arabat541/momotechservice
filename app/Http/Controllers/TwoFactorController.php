@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use PragmaRX\Google2FALaravel\Support\Authenticator;
 use Illuminate\Http\Request;
 use PragmaRX\Google2FA\Google2FA;
 use SimpleSoftwareIO\QrCode\Facades\QrCode;

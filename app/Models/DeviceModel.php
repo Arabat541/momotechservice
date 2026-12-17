@@ -18,9 +18,4 @@ class DeviceModel extends Model
     {
         return $this->hasMany(PanneTemplate::class, 'device_model_id');
     }
-
-    public function getFullNameAttribute(): string
-    {
-        return "{$this->marque} {$this->modele}";
-    }
 }

@@ -18,11 +18,6 @@ class InventoryLine extends BaseModel
         'ecart'              => 'integer',
     ];
 
-    public function inventorySession()
-    {
-        return $this->belongsTo(InventorySession::class, 'inventory_session_id');
-    }
-
     public function stock()
     {
         return $this->belongsTo(Stock::class, 'stock_id');

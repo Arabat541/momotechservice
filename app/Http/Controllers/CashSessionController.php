@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\CashSession;
 use App\Models\RepairPayment;
-use App\Models\Sale;
 use App\Services\CashSessionService;
 use App\Traits\PdfHelperTrait;
 use Barryvdh\DomPDF\Facade\Pdf;

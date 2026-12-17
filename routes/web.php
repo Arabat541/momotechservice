@@ -191,10 +191,6 @@ Route::middleware(['auth.jwt', 'shop'])->prefix('dashboard')->group(function () 
         Route::get('/clients/export-pdf', [ClientController::class, 'exportPdf'])->name('clients.export.pdf');
         Route::get('/clients/{id}', [ClientController::class, 'show'])->name('clients.show');
     });
-    Route::middleware(['role:patron'])->group(function () {
-        Route::post('/clients/{id}/lier-compte', [ClientController::class, 'lierCompte'])->name('clients.lier-compte');
-        Route::post('/clients/{id}/delier-compte', [ClientController::class, 'delierCompte'])->name('clients.delier-compte');
-    });
 
     // Caisse — lecture + exports PDF (caissière + patron)
     Route::middleware(['role:caissiere,patron'])->group(function () {

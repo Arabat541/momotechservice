@@ -10,7 +10,6 @@ use App\Models\RepairPayment;
 use App\Models\Sale;
 use App\Models\Shop;
 use App\Models\Stock;
-use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;

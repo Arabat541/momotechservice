@@ -366,16 +366,6 @@ class RepairService
         });
     }
 
-    public function applyPayment(Repair $repair, float $montantPaye): array
-    {
-        $reste = $repair->total_reparation - $montantPaye;
-        return [
-            'montant_paye'  => $montantPaye,
-            'reste_a_payer' => $reste,
-            'etat_paiement' => $reste <= 0 ? 'Soldé' : 'Non soldé',
-        ];
-    }
-
     public function onStatutChange(Repair $repair, string $nouveauStatut, NotificationService $notif): void
     {
         if ($nouveauStatut === 'Prêt pour retrait') {

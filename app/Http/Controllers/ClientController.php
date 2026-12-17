@@ -273,25 +273,4 @@ class ClientController extends Controller
 
         return back()->with('success', "Remboursement de " . number_format($montant, 0, ',', ' ') . " F enregistré.");
     }
-
-    public function lierCompte(Request $request, string $id)
-    {
-        $client = Client::findOrFail($id);
-
-        $validated = $request->validate([
-            'user_id' => 'required|exists:users,id',
-        ]);
-
-        $client->update(['user_id' => $validated['user_id']]);
-
-        return back()->with('success', 'Compte utilisateur lié au client.');
-    }
-
-    public function delierCompte(Request $request, string $id)
-    {
-        $client = Client::findOrFail($id);
-        $client->update(['user_id' => null]);
-
-        return back()->with('success', 'Compte utilisateur délié.');
-    }
 }

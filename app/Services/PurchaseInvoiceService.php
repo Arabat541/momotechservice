@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\PurchaseInvoice;
 use App\Models\PurchaseInvoiceLine;
-use App\Models\Supplier;
 use Illuminate\Support\Facades\DB;
 
 class PurchaseInvoiceService
@@ -53,13 +52,6 @@ class PurchaseInvoiceService
         $invoice->moyen_paiement = $moyen;
         $invoice->enregistrerPaiement($montant);
         return $invoice->fresh();
-    }
-
-    public function lierReappro(PurchaseInvoice $invoice, string $reapproId): void
-    {
-        \App\Models\Reapprovisionnement::withoutGlobalScopes()
-            ->where('id', $reapproId)
-            ->update(['purchase_invoice_id' => $invoice->id]);
     }
 
     private function buildLines(array $lignes): array

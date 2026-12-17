@@ -19,11 +19,6 @@ class PurchaseOrderLine extends BaseModel
         'total_estime'          => 'float',
     ];
 
-    public function purchaseOrder()
-    {
-        return $this->belongsTo(PurchaseOrder::class, 'purchase_order_id');
-    }
-
     public function stock()
     {
         return $this->belongsTo(Stock::class, 'stock_id');

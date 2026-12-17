@@ -50,9 +50,4 @@ class InventorySession extends BaseModel
     {
         return $this->lines->whereNotNull('ecart')->sum('ecart');
     }
-
-    public function lignesEnEcart(): \Illuminate\Support\Collection
-    {
-        return $this->lines->where('ecart', '!=', 0)->whereNotNull('ecart');
-    }
 }

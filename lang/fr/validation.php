@@ -259,6 +259,5 @@ return [
         'telephone'                     => 'téléphone',
         'twilio_sid'                    => 'identifiant Twilio',
         'type_reparation'               => 'type de réparation',
-        'user_id'                       => 'utilisateur',
     ],
 ];

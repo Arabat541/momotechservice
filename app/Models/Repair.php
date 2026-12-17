@@ -145,11 +145,6 @@ class Repair extends BaseModel
         return $this->belongsTo(CashSession::class, 'cash_session_id');
     }
 
-    public function assignedTo()
-    {
-        return $this->belongsTo(User::class, 'assigned_to');
-    }
-
     public function photos()
     {
         return $this->hasMany(RepairPhoto::class, 'repair_id');
