@@ -125,6 +125,68 @@
         </div>
     </div>
 
+    {{-- SMS Orange --}}
+    @php $sms = $settings->sms_config ?? []; @endphp
+    <div class="bg-white rounded-xl shadow-xl p-6 border border-slate-200">
+        <h4 class="text-xl font-semibold mb-2 text-slate-700 flex items-center">
+            <i class="fas fa-sms mr-2 text-orange-600"></i>
+            SMS aux clients (Orange)
+            <span class="ml-3 px-2 py-0.5 text-xs rounded-full {{ $settings->smsActifs() ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600' }}">{{ $settings->smsActifs() ? 'Activés' : 'Désactivés' }}</span>
+        </h4>
+        @if(!$settings->shopId)
+        <p class="text-sm text-slate-500">Choisissez une boutique en haut du menu pour régler ses SMS.</p>
+        @else
+        <p class="text-sm text-slate-500 mb-4">
+            Le client est prévenu quand son appareil est terminé ou prêt, puis relancé après 7 et 14 jours.
+            Les identifiants viennent de votre compte sur developer.orange.com, dans « My Apps », une fois le forfait « SMS Côte d'Ivoire » acheté.
+        </p>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <form action="{{ route('parametres.sms') }}" method="POST" class="space-y-4">
+                @csrf
+                <div>
+                    <label for="sms_client_id" class="block text-sm font-medium text-slate-600 mb-1">Client ID</label>
+                    <input type="text" id="sms_client_id" name="sms_client_id" value="{{ old('sms_client_id', $sms['client_id'] ?? '') }}" required maxlength="255" autocomplete="off"
+                           class="w-full px-4 py-2 border-slate-300 rounded-lg border focus:ring-2 focus:ring-orange-500">
+                </div>
+                <div>
+                    <label for="sms_client_secret" class="block text-sm font-medium text-slate-600 mb-1">Client Secret</label>
+                    <input type="password" id="sms_client_secret" name="sms_client_secret" maxlength="255" autocomplete="new-password"
+                           @if(empty($sms['client_secret'])) required @else placeholder="Déjà enregistré — laisser vide pour le garder" @endif
+                           class="w-full px-4 py-2 border-slate-300 rounded-lg border focus:ring-2 focus:ring-orange-500">
+                </div>
+                <div>
+                    <label for="sms_sender_name" class="block text-sm font-medium text-slate-600 mb-1">Nom d'expéditeur (optionnel)</label>
+                    <input type="text" id="sms_sender_name" name="sms_sender_name" value="{{ old('sms_sender_name', $sms['sender_name'] ?? '') }}" maxlength="11" pattern="[A-Za-z0-9 ]{1,11}" placeholder="Ex : MOMO TECH"
+                           class="w-full px-4 py-2 border-slate-300 rounded-lg border focus:ring-2 focus:ring-orange-500">
+                    <p class="text-xs text-slate-500 mt-1">Seulement si Orange l'a approuvé, sinon les SMS seront refusés. Vide : Orange met le nom de votre abonnement.</p>
+                </div>
+                <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" name="sms_enabled" value="1" @checked($sms['enabled'] ?? false) class="w-4 h-4 rounded border-gray-300">
+                    <span class="text-sm font-medium text-slate-600">Envoyer les SMS aux clients</span>
+                </label>
+                <button type="submit" class="w-full bg-orange-500 hover:bg-orange-600 text-white py-2 rounded-lg font-semibold">
+                    <i class="fas fa-save mr-2"></i> Enregistrer les réglages SMS
+                </button>
+            </form>
+
+            @if(!empty($sms['client_id']))
+            <form action="{{ route('parametres.sms.test') }}" method="POST" class="space-y-4">
+                @csrf
+                <div>
+                    <label for="sms_test_telephone" class="block text-sm font-medium text-slate-600 mb-1">Envoyer un SMS de test au numéro</label>
+                    <input type="text" id="sms_test_telephone" name="sms_test_telephone" value="{{ old('sms_test_telephone') }}" required maxlength="30" placeholder="07 00 00 00 00"
+                           class="w-full px-4 py-2 border-slate-300 rounded-lg border focus:ring-2 focus:ring-orange-500">
+                    <p class="text-xs text-slate-500 mt-1">Coûte un SMS du forfait. Marche même si les SMS aux clients sont désactivés.</p>
+                </div>
+                <button type="submit" class="w-full bg-gray-100 hover:bg-gray-200 text-gray-700 py-2 rounded-lg font-semibold">
+                    <i class="fas fa-paper-plane mr-2"></i> Envoyer le test
+                </button>
+            </form>
+            @endif
+        </div>
+        @endif
+    </div>
+
     {{-- User management --}}
     <div class="bg-white rounded-xl shadow-xl p-6 border border-slate-200">
         <h4 class="text-xl font-semibold mb-4 text-slate-700 flex items-center">

@@ -16,8 +16,17 @@ class EnvoyerRelances extends Command
     {
         $dispatches = 0;
 
+        $boutiques = Settings::withoutGlobalScopes()->get()->filter->smsActifs();
+
         $repairs = Repair::withoutGlobalScopes()
-            ->whereIn('shopId', Settings::boutiquesAvecSms())
+            // Appareils prêts depuis l'activation des SMS : activer ne doit pas relancer tous les anciens d'un coup.
+            ->where(function ($q) use ($boutiques) {
+                $q->whereRaw('1 = 0');
+                foreach ($boutiques as $reglages) {
+                    $q->orWhere(fn ($q2) => $q2->where('shopId', $reglages->shopId)
+                        ->when($reglages->sms_config['active_le'] ?? null, fn ($q3, $date) => $q3->whereRaw(Repair::SQL_PRETE_DEPUIS . ' >= ?', [$date])));
+                }
+            })
             ->nonRecuperees()
             ->where('mis_en_vente', false)
             ->where(function ($q) {

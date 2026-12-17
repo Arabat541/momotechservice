@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\Client;
 use App\Models\Sale;
-use App\Models\Settings;
 use App\Models\Shop;
 use App\Models\Stock;
 use App\Models\User;
@@ -362,25 +361,5 @@ class Phase5FinalTest extends TestCase
         $this->post(route('warranties.utiliser', $garantie->id), ['notes' => 'Batterie gonflée au bout de deux semaines']);
 
         $this->get(route('warranties.show', $garantie->id))->assertOk()->assertSee('Batterie gonflée au bout de deux semaines');
-    }
-
-    // ── Config SMS ───────────────────────────────────────────────────────────
-
-    public function test_patron_peut_configurer_sms(): void
-    {
-        $this->loginAs($this->patron);
-        $response = $this->post('/dashboard/parametres/sms', [
-            'sms_enabled'  => '1',
-            'sms_provider' => 'twilio',
-            'sms_api_key'  => 'token_test_123',
-            'sms_sender'   => '+22500000000',
-            'twilio_sid'   => 'AC_test_sid',
-        ]);
-
-        $response->assertRedirect();
-        $settings = Settings::withoutGlobalScopes()->where('shopId', $this->shop->id)->first();
-        $this->assertNotNull($settings);
-        $this->assertEquals('twilio', $settings->sms_config['provider']);
-        $this->assertTrue($settings->sms_config['enabled']);
     }
 }

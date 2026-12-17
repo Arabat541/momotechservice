@@ -754,23 +754,33 @@ class RepairTest extends TestCase
     // ── SMS au client ───────────────────────────────────────────────────────
 
     /** Active les SMS de la boutique et remplace l'opérateur par un faux : rien ne part vraiment. */
-    private function activerSms(): void
+    private function activerSms(?\Carbon\Carbon $activeLe = null): void
     {
         config(['queue.default' => 'sync']);
         \Illuminate\Support\Facades\Http::preventStrayRequests();
-        \Illuminate\Support\Facades\Http::fake(['api.twilio.com/*' => \Illuminate\Support\Facades\Http::response([], 201)]);
+        \Illuminate\Support\Facades\Http::fake([
+            'api.orange.com/oauth/*'        => \Illuminate\Support\Facades\Http::response(['access_token' => 'jeton', 'expires_in' => '3600']),
+            'api.orange.com/smsmessaging/*' => \Illuminate\Support\Facades\Http::response([], 201),
+        ]);
         \App\Models\Settings::updateOrCreate(['shopId' => $this->shop->id], [
             'companyInfo' => [], 'warranty' => [],
-            'sms_config' => ['enabled' => true, 'provider' => 'twilio', 'api_key' => 'cle', 'sender' => '+2250000', 'twilio_sid' => 'AC1'],
+            'sms_config' => ['enabled' => true, 'client_id' => 'id', 'client_secret' => \Illuminate\Support\Facades\Crypt::encryptString('secret'), 'active_le' => $activeLe?->toDateTimeString()],
         ]);
+    }
+
+    /** Les SMS remis à Orange (les demandes de jeton ne comptent pas). */
+    private function smsRemis()
+    {
+        return \Illuminate\Support\Facades\Http::recorded(fn($r) => str_contains($r->url(), '/smsmessaging/'))
+            ->map(fn($r) => $r[0]['outboundSMSMessageRequest'])->values();
     }
 
     /** Textes des SMS envoyés au client. */
     private function smsEnvoyes(): array
     {
-        return \Illuminate\Support\Facades\Http::recorded()
-            ->each(fn($r) => $this->assertSame('+2250700000001', $r[0]['To']))
-            ->map(fn($r) => $r[0]['Body'])->all();
+        return $this->smsRemis()
+            ->each(fn($sms) => $this->assertSame('tel:+2250700000001', $sms['address']))
+            ->map(fn($sms) => $sms['outboundSMSTextMessage']['message'])->all();
     }
 
     public static function formulairesDeStatut(): array
@@ -791,7 +801,7 @@ class RepairTest extends TestCase
         $sms = $this->smsEnvoyes();
         $this->assertCount(1, $sms);
         $this->assertStringContainsString($repair->numeroReparation, $sms[0]);
-        $this->assertStringContainsString('prêt', $sms[0]);
+        $this->assertStringContainsString('vous attend', $sms[0]);
         $this->assertDatabaseHas('notifications', ['type' => 'reparation_prete', 'entity_id' => $repair->id]);
 
         // Enregistrer à nouveau la fiche, sans changer le statut, ne renvoie rien.
@@ -870,8 +880,8 @@ class RepairTest extends TestCase
     {
         $repair = $this->creerAppareilPret(ilYaJours: 40);
 
-        // Aucun réglage, puis réglages présents mais désactivés.
-        foreach ([null, ['enabled' => false, 'provider' => 'twilio']] as $reglage) {
+        // Aucun réglage, réglages désactivés, puis « activés » sans identifiants.
+        foreach ([null, ['enabled' => false, 'client_id' => 'id'], ['enabled' => true]] as $reglage) {
             \App\Models\Settings::updateOrCreate(['shopId' => $this->shop->id], ['companyInfo' => [], 'warranty' => [], 'sms_config' => $reglage]);
 
             $this->get(route('relances.index'))->assertOk()->assertSee($repair->numeroReparation)
@@ -933,7 +943,23 @@ class RepairTest extends TestCase
             app(\App\Services\SmsService::class)->envoyerPretPourRetrait((string) $numero, 'REP-1', $this->shop->id);
         }
 
-        $this->assertSame(array_values($attendus), \Illuminate\Support\Facades\Http::recorded()->map(fn($r) => $r[0]['To'])->all());
+        $this->assertSame(array_map(fn($n) => "tel:$n", array_values($attendus)), $this->smsRemis()->pluck('address')->all());
+    }
+
+    public function test_activer_les_sms_n_envoie_pas_de_relance_pour_les_anciens_appareils(): void
+    {
+        $this->activerSms(now());
+        $ancien = $this->creerAppareilPret(ilYaJours: 40);
+
+        $this->artisan('app:envoyer-relances')->assertSuccessful();
+        $this->assertSame([], $this->smsEnvoyes());
+        $this->assertSame(0, $ancien->fresh()->relance_count);
+
+        // Un appareil prêt après l'activation est relancé au bout de 7 jours.
+        $ancien->update(['date_pret_retrait' => now()->addDay()]);
+        $this->travel(9)->days();
+        $this->artisan('app:envoyer-relances')->assertSuccessful();
+        $this->assertCount(1, $this->smsEnvoyes());
     }
 
     public function test_les_relances_comptent_a_partir_du_jour_ou_l_appareil_est_pret(): void

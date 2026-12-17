@@ -134,7 +134,7 @@
     <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 text-sm text-blue-800">
         <i class="fas fa-info-circle mr-2"></i>
         Les relances automatiques sont envoyées chaque matin à 9h (J+7 et J+14 après la fin de réparation).
-        Vous pouvez aussi déclencher une relance manuellement depuis cette page.
+        Les appareils déjà prêts avant l'activation des SMS ne sont pas relancés tout seuls : utilisez le bouton « Relancer ».
     </div>
     @endif
 </div>

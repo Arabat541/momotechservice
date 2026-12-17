@@ -30,6 +30,8 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $middleware->appendToGroup('web', \App\Http\Middleware\AuditMiddleware::class);
     })
     ->withExceptions(function (Exceptions $exceptions) {
+        $exceptions->dontFlash(['sms_client_secret']);
+
         // URL et méthode HTTP dans chaque erreur loguée, pour retrouver la page
         // en cause. url() exclut la query string : les recherches (?q=) peuvent
         // contenir un nom ou un téléphone de client. Rien en console (cron).

@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Settings;
+use App\Services\SmsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 
 class SettingsController extends Controller
 {
@@ -98,30 +100,51 @@ class SettingsController extends Controller
     {
         $shopId = $request->attributes->get('shopId');
 
+        if (!$shopId) {
+            return back()->with('error', 'Choisissez d\'abord une boutique pour régler les SMS.');
+        }
+
+        $ancien    = Settings::where('shopId', $shopId)->first()?->sms_config ?? [];
         $validated = $request->validate([
-            'sms_enabled'   => ['nullable', 'boolean'],
-            'sms_provider'  => ['required', 'in:twilio,orange'],
-            'sms_api_key'   => ['required', 'string', 'max:255'],
-            'sms_sender'    => ['required', 'string', 'max:30'],
-            'twilio_sid'    => ['nullable', 'string', 'max:255'],
-        ]);
+            'sms_enabled'       => ['nullable', 'boolean'],
+            'sms_client_id'     => ['required', 'string', 'max:255'],
+            'sms_client_secret' => [empty($ancien['client_secret']) ? 'required' : 'nullable', 'string', 'max:255'],
+            'sms_sender_name'   => ['nullable', 'string', 'regex:/^[A-Za-z0-9 ]{1,11}$/'],
+        ], ['sms_sender_name.regex' => 'Le nom d\'expéditeur doit faire 11 caractères au plus : lettres sans accent, chiffres et espaces.']);
 
-        $settings = Settings::firstOrCreate(['shopId' => $shopId], [
-            'companyInfo' => [], 'warranty' => [],
-        ]);
+        $actif = (bool) ($validated['sms_enabled'] ?? false);
 
-        $settings->update([
+        Settings::firstOrCreate(['shopId' => $shopId], ['companyInfo' => [], 'warranty' => []])->update([
             'sms_config' => [
-                'enabled'    => (bool) ($validated['sms_enabled'] ?? false),
-                'provider'   => $validated['sms_provider'],
-                'api_key'    => $validated['sms_api_key'],
-                'sender'     => $validated['sms_sender'],
-                'twilio_sid' => $validated['twilio_sid'] ?? null,
+                'enabled'       => $actif,
+                'client_id'     => $validated['sms_client_id'],
+                'client_secret' => isset($validated['sms_client_secret'])
+                    ? Crypt::encryptString($validated['sms_client_secret'])
+                    : $ancien['client_secret'],
+                'sender_name'   => $validated['sms_sender_name'] ?? null,
+                // Les appareils prêts avant cette date ne reçoivent pas de relance automatique.
+                'active_le'     => $actif ? ($ancien['active_le'] ?? now()->toDateTimeString()) : null,
             ],
         ]);
 
         Cache::forget("shop_{$shopId}_settings");
 
-        return back()->with('success', 'Configuration SMS enregistrée.');
+        return back()->with('success', $actif ? 'SMS activés.' : 'Réglages SMS enregistrés. Les SMS sont désactivés.');
+    }
+
+    public function testerSms(Request $request, SmsService $smsService)
+    {
+        $shopId    = $request->attributes->get('shopId');
+        $validated = $request->validate([
+            'sms_test_telephone' => ['required', 'string', 'max:30', 'regex:/^[\d\+\-\s\(\)]{7,30}$/'],
+        ]);
+
+        if (!$shopId) {
+            return back()->with('error', 'Choisissez d\'abord une boutique pour régler les SMS.');
+        }
+
+        [$reussi, $message] = $smsService->tester($validated['sms_test_telephone'], $shopId);
+
+        return back()->with($reussi ? 'success' : 'error', $message);
     }
 }

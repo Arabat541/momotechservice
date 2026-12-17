@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Models\Settings;
 use App\Services\SmsService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -27,6 +28,10 @@ class EnvoyerSmsJob implements ShouldQueue
 
     public function handle(SmsService $smsService): void
     {
+        if (!in_array($this->shopId, Settings::boutiquesAvecSms())) {
+            return; // SMS désactivés : rien à envoyer, inutile de réessayer
+        }
+
         $sent = match ($this->type) {
             'notification' => $smsService->envoyerNotificationReparation(
                 $this->telephone, $this->numeroReparation, $this->shopId

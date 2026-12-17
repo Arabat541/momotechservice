@@ -13,11 +13,17 @@ class Settings extends BaseModel
         'sms_config'  => 'array',
     ];
 
+    /** SMS activés par le patron, avec ses identifiants Orange. */
+    public function smsActifs(): bool
+    {
+        return ($this->sms_config['enabled'] ?? false) && !empty($this->sms_config['client_id']);
+    }
+
     /** Identifiants des boutiques dont les SMS sont activés. */
     public static function boutiquesAvecSms(): array
     {
         return self::withoutGlobalScopes()->get()
-            ->filter(fn (self $s) => $s->sms_config['enabled'] ?? false)
+            ->filter(fn (self $s) => $s->smsActifs())
             ->pluck('shopId')->all();
     }
 

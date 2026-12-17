@@ -321,6 +321,7 @@ Route::middleware(['auth.jwt', 'shop'])->prefix('dashboard')->group(function () 
     // Config SMS (patron only)
     Route::middleware(['role:patron'])->group(function () {
         Route::post('/parametres/sms', [SettingsController::class, 'updateSms'])->name('parametres.sms');
+        Route::post('/parametres/sms/test', [SettingsController::class, 'testerSms'])->middleware('throttle:5,1,sms')->name('parametres.sms.test');
     });
 
     // Catalogue pannes par modèle d'appareil (patron only)
