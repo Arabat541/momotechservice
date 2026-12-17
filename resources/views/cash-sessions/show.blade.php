@@ -52,7 +52,9 @@
         </div>
         <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
             <div class="text-xs text-gray-500 uppercase tracking-wide mb-1">Attendu fermeture</div>
-            <div class="text-xl font-bold text-blue-600">{{ number_format($session->montant_fermeture_attendu ?? 0, 0, ',', ' ') }} F</div>
+            <div class="text-xl font-bold text-blue-600">
+                {{ $session->isOuverte() ? '—' : number_format($session->montant_fermeture_attendu, 0, ',', ' ') . ' F' }}
+            </div>
         </div>
         <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
             <div class="text-xs text-gray-500 uppercase tracking-wide mb-1">Réel fermeture</div>

@@ -123,6 +123,23 @@ class BusinessLogicTest extends TestCase
         $this->assertDatabaseHas('clients', ['telephone' => '0700000002', 'type' => 'revendeur']);
     }
 
+    /** Tant que la caisse est ouverte, le montant attendu n'est pas calculé : un tiret, pas « 0 F ». */
+    public function test_une_caisse_ouverte_n_affiche_pas_zero_comme_montant_attendu(): void
+    {
+        $caisse = CashSession::create([
+            'shopId' => $this->shop->id, 'userId' => $this->caissiere->id,
+            'date' => now()->toDateString(), 'montant_ouverture' => 0, 'statut' => 'ouverte',
+        ]);
+        $this->loginAs($this->caissiere, $this->shop);
+        $page = fn() => preg_replace('/\s+/', ' ', strip_tags($this->get(route('caisse.show', $caisse->id))->getContent()));
+
+        $this->assertStringContainsString('Attendu fermeture —', $page());
+
+        // Une fois la caisse fermée, un vrai zéro s'affiche.
+        $this->post(route('caisse.fermer', $caisse->id), ['montant_fermeture_reel' => 0])->assertSessionHas('success');
+        $this->assertStringContainsString('Attendu fermeture 0 F', $page());
+    }
+
     // ── Acompte d'une réparation ────────────────────────────────────
 
     public function test_l_acompte_d_une_reparation_entre_dans_la_caisse_ouverte(): void
