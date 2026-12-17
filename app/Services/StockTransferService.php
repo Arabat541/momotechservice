@@ -48,11 +48,12 @@ class StockTransferService
 
     public function validerEnvoi(StockTransfer $transfer, string $userId): void
     {
-        if ($transfer->statut !== 'en_attente_envoi') {
-            throw new \Exception('Ce transfert ne peut pas être validé à l\'envoi.');
-        }
-
         DB::transaction(function () use ($transfer, $userId) {
+            $transfer = $this->verrouiller($transfer);
+            if ($transfer->statut !== 'en_attente_envoi') {
+                throw new \Exception('Ce transfert ne peut pas être validé à l\'envoi.');
+            }
+
             $transfer->load('lines');
 
             foreach ($transfer->lines as $line) {
@@ -73,11 +74,12 @@ class StockTransferService
 
     public function validerReception(StockTransfer $transfer, string $userId): void
     {
-        if ($transfer->statut !== 'en_attente_reception') {
-            throw new \Exception('Ce transfert n\'est pas en attente de réception.');
-        }
-
         DB::transaction(function () use ($transfer, $userId) {
+            $transfer = $this->verrouiller($transfer);
+            if ($transfer->statut !== 'en_attente_reception') {
+                throw new \Exception('Ce transfert n\'est pas en attente de réception.');
+            }
+
             $transfer->load('lines.stock');
 
             foreach ($transfer->lines as $line) {
@@ -119,11 +121,12 @@ class StockTransferService
 
     public function annuler(StockTransfer $transfer): void
     {
-        if (in_array($transfer->statut, ['completee', 'annulee'])) {
-            throw new \Exception('Ce transfert ne peut plus être annulé.');
-        }
-
         DB::transaction(function () use ($transfer) {
+            $transfer = $this->verrouiller($transfer);
+            if (in_array($transfer->statut, ['completee', 'annulee'])) {
+                throw new \Exception('Ce transfert ne peut plus être annulé.');
+            }
+
             // Restaurer le stock source si l'envoi avait déjà été validé
             if ($transfer->statut === 'en_attente_reception') {
                 $transfer->load('lines');
@@ -137,6 +140,12 @@ class StockTransferService
 
             $transfer->update(['statut' => 'annulee']);
         });
+    }
+
+    /** Relit le transfert avec verrou : un double-clic attend ici, puis voit le nouveau statut. */
+    private function verrouiller(StockTransfer $transfer): StockTransfer
+    {
+        return StockTransfer::withoutGlobalScopes()->lockForUpdate()->findOrFail($transfer->id);
     }
 
     private function genererNumero(): string

@@ -17,6 +17,7 @@ use App\Services\CashSessionService;
 use App\Services\CreditService;
 use App\Services\SaleService;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -441,5 +442,65 @@ class ProductionBugsTest extends TestCase
 
         $this->expectException(UniqueConstraintViolationException::class);
         $this->creerVenteEnAttente($client);
+    }
+
+    // ── 5. Double-clic : chaque requête a lu l'ancien état ──────────────────
+
+    public function test_un_double_clic_n_annule_la_vente_qu_une_fois(): void
+    {
+        $hier  = $this->ouvrirCaisse(ilYaJours: 1);
+        $stock = $this->creerStock();
+        $vente = app(SaleService::class)->vendre($stock, 2, $this->shop->id, $this->caissiere->id, cashSessionId: $hier->id);
+        $this->fermerCaisse($hier, 14000);
+        $caisse = $this->ouvrirCaisse(20000);
+        $copie  = Sale::findOrFail($vente->id);
+
+        app(SaleService::class)->annuler($vente, $this->caissiere->id, $caisse);
+        try {
+            app(SaleService::class)->annuler($copie, $this->caissiere->id, $caisse);
+            $this->fail('La deuxième annulation doit être refusée.');
+        } catch (\DomainException $e) {
+            $this->assertSame('Cette vente est déjà annulée.', $e->getMessage());
+        }
+
+        $this->assertSame(10, $stock->fresh()->quantite);
+        $this->assertEquals(14000, $caisse->refunds()->sum('montant'));
+    }
+
+    public function test_un_double_clic_ne_valide_la_vente_en_attente_qu_une_fois(): void
+    {
+        $stock = $this->creerStock();
+        $vente = $this->creerVenteEnAttente($this->creerRevendeur());
+        $vente->lines()->create(['stock_id' => $stock->id, 'stock_nom' => $stock->nom, 'quantite' => 2, 'prix_unitaire' => 7000]);
+        $this->ouvrirCaisse();
+        $this->loginAs($this->caissiere);
+        // L'autre clic aboutit juste après la première lecture de celui-ci.
+        $premiere = true;
+        PendingSale::retrieved(function (PendingSale $lue) use (&$premiere) {
+            if ($premiere) {
+                $premiere = false;
+                DB::table('pending_sales')->where('id', $lue->id)->update(['statut' => 'validee']);
+            }
+        });
+
+        $this->post(route('pending-sales.valider', $vente->id))
+            ->assertRedirect()->assertSessionHas('error', 'Cette vente en attente est déjà traitée.');
+
+        $this->assertSame(10, $stock->fresh()->quantite);
+        $this->assertSame(0, Sale::where('stockId', $stock->id)->count());
+    }
+
+    public function test_valider_une_vente_en_attente_sans_stock_affiche_la_raison(): void
+    {
+        $stock = $this->creerStock(['quantite' => 1]);
+        $vente = $this->creerVenteEnAttente($this->creerRevendeur());
+        $vente->lines()->create(['stock_id' => $stock->id, 'stock_nom' => $stock->nom, 'quantite' => 2, 'prix_unitaire' => 7000]);
+        $this->ouvrirCaisse();
+        $this->loginAs($this->caissiere);
+
+        $this->post(route('pending-sales.valider', $vente->id))
+            ->assertRedirect()->assertSessionHas('error', 'Stock insuffisant. Disponible : 1');
+
+        $this->assertSame('en_attente', $vente->fresh()->statut);
     }
 }

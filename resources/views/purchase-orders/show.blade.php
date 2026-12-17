@@ -99,9 +99,10 @@
                     @foreach($order->lines as $line)
                     <div class="flex items-center gap-3">
                         <span class="text-sm text-gray-700 flex-1">{{ $line->designation }}</span>
-                        <span class="text-xs text-gray-400">Commandé : {{ $line->quantite }}</span>
-                        <input type="number" name="lignes[{{ $line->id }}]" min="0" max="{{ $line->quantite }}"
-                            value="{{ $line->quantite - ($line->quantite_recue ?? 0) }}"
+                        <span class="text-xs text-gray-400">Commandé : {{ $line->quantite_commandee }}</span>
+                        <input type="hidden" name="deja_recues[{{ $line->id }}]" value="{{ $line->quantite_recue }}">
+                        <input type="number" name="receptions[{{ $line->id }}]" min="0" max="{{ $line->resteARecevoir() }}"
+                            value="{{ $line->resteARecevoir() }}"
                             class="border border-gray-300 rounded-lg px-2 py-1.5 text-sm w-20 focus:ring-2 focus:ring-green-500">
                     </div>
                     @endforeach

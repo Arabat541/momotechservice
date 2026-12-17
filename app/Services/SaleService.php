@@ -90,11 +90,15 @@ class SaleService
      * dette) lui est rendu. L'avoir n'efface donc que la dette restante, jamais d'autres dettes.
      *
      * @param CashSession|null $caisse Caisse ouverte d'où sort l'argent rendu.
-     * @throws \DomainException S'il faut rendre de l'argent alors que la caisse est fermée.
+     * @throws \DomainException Vente déjà annulée, ou argent à rendre alors que la caisse est fermée.
      */
     public function annuler(Sale $vente, string $userId, ?CashSession $caisse = null): float
     {
         return DB::transaction(function () use ($vente, $userId, $caisse) {
+            // Relue avec verrou : un double-clic ne doit pas tout rendre deux fois.
+            $vente = Sale::withoutGlobalScopes()->lockForUpdate()->find($vente->id)
+                ?? throw new \DomainException('Cette vente est déjà annulée.');
+
             $stock = Stock::withoutGlobalScopes()->find($vente->stockId);
             if ($stock) {
                 $stock->increment('quantite', $vente->quantite);

@@ -47,16 +47,27 @@ class PurchaseOrderService
         return $order;
     }
 
-    public function recevoirPartiel(PurchaseOrder $order, array $receptions): PurchaseOrder
+    /**
+     * @param array $receptions  Quantités reçues maintenant, par ligne.
+     * @param array $dejaRecues  Quantités déjà reçues affichées à l'écran, par ligne. Si elles ont changé,
+     *                           la réception est refusée : c'est un double-clic ou une page périmée.
+     */
+    public function recevoirPartiel(PurchaseOrder $order, array $receptions, array $dejaRecues = []): PurchaseOrder
     {
-        if (in_array($order->statut, ['recu', 'annule'])) {
-            throw new \RuntimeException('Ce bon de commande est déjà clôturé.');
-        }
+        return DB::transaction(function () use ($order, $receptions, $dejaRecues) {
+            $order = PurchaseOrder::withoutGlobalScopes()->lockForUpdate()->findOrFail($order->id);
 
-        return DB::transaction(function () use ($order, $receptions) {
+            if (in_array($order->statut, ['recu', 'annule'])) {
+                throw new \RuntimeException('Ce bon de commande est déjà clôturé.');
+            }
+
             foreach ($receptions as $lineId => $qteRecue) {
                 $line = $order->lines()->find($lineId);
                 if (!$line) continue;
+
+                if (isset($dejaRecues[$lineId]) && (int) $dejaRecues[$lineId] !== $line->quantite_recue) {
+                    throw new \RuntimeException('Une réception vient déjà d\'être enregistrée. Vérifiez les quantités avant de recommencer.');
+                }
 
                 $qte = max(0, intval($qteRecue));
                 $line->update(['quantite_recue' => $line->quantite_recue + $qte]);

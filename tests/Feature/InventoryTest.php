@@ -237,4 +237,50 @@ class InventoryTest extends TestCase
         $order->refresh();
         $this->assertEquals('recu', $order->statut);
     }
+
+    public function test_un_double_clic_n_enregistre_la_reception_qu_une_fois(): void
+    {
+        $supplier = Supplier::create(['shopId' => $this->shop->id, 'nom' => 'Fourn Double']);
+        $stock    = $this->createStock('Pièce D', 0);
+        $order    = PurchaseOrder::create([
+            'numero' => 'BC-TEST-1', 'shopId' => $this->shop->id, 'supplier_id' => $supplier->id, 'statut' => 'envoye',
+            'date_commande' => now(), 'montant_total' => 0, 'created_by' => $this->patron->id,
+        ]);
+        $line = $order->lines()->create([
+            'stock_id' => $stock->id, 'designation' => 'Pièce D', 'quantite_commandee' => 10,
+            'quantite_recue' => 0, 'prix_unitaire_estime' => 0, 'total_estime' => 0,
+        ]);
+        $this->loginAs($this->patron);
+
+        // Les champs viennent de la page affichée, avec 4 unités reçues sur 10.
+        $formulaire = $this->champsReception($order);
+        $this->assertSame('10', $formulaire['receptions'][$line->id]);
+        $formulaire['receptions'][$line->id] = 4;
+        $url = route('purchase-orders.reception', $order->id);
+        $this->post($url, $formulaire)->assertSessionHas('success');
+        $this->post($url, $formulaire)->assertSessionHas('error');
+        $this->assertSame(4, $stock->fresh()->quantite);
+
+        // Page rechargée : les 6 restantes passent.
+        $formulaire = $this->champsReception($order);
+        $this->assertSame('6', $formulaire['receptions'][$line->id]);
+        $this->post($url, $formulaire)->assertSessionHas('success');
+        $this->assertSame(10, $stock->fresh()->quantite);
+        $this->assertSame('recu', $order->fresh()->statut);
+    }
+
+    private function champsReception(PurchaseOrder $order): array
+    {
+        $html = $this->get(route('purchase-orders.show', $order->id))->assertOk()->getContent();
+        $dom  = new \DOMDocument();
+        @$dom->loadHTML('<?xml encoding="UTF-8">' . $html);
+        $action = route('purchase-orders.reception', $order->id);
+        $paires = [];
+        foreach ((new \DOMXPath($dom))->query("//form[@action='{$action}']//input[@name]") as $input) {
+            $paires[] = urlencode($input->getAttribute('name')) . '=' . urlencode($input->getAttribute('value'));
+        }
+        parse_str(implode('&', $paires), $champs);
+
+        return $champs;
+    }
 }

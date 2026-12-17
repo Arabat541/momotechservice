@@ -101,10 +101,12 @@ class PurchaseOrderController extends Controller
         $validated = $request->validate([
             'receptions'   => ['required', 'array'],
             'receptions.*' => ['nullable', 'integer', 'min:0'],
+            'deja_recues'   => ['nullable', 'array'],
+            'deja_recues.*' => ['nullable', 'integer', 'min:0'],
         ]);
 
         try {
-            $order = $this->service->recevoirPartiel($order, $validated['receptions']);
+            $order = $this->service->recevoirPartiel($order, $validated['receptions'], $validated['deja_recues'] ?? []);
         } catch (\RuntimeException $e) {
             return back()->with('error', $e->getMessage());
         }

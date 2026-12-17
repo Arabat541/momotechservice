@@ -185,54 +185,63 @@ class PendingSaleController extends Controller
             fn($l) => !empty($l['moyen']) && floatval($l['montant'] ?? 0) > 0
         );
 
-        DB::transaction(function () use ($sale, $shopId, $user, $session, $montantPaye, $lignesMoyens) {
-            $restePaye    = $montantPaye;
-            $createdSales = [];
+        try {
+            DB::transaction(function () use ($sale, $shopId, $user, $session, $montantPaye, $lignesMoyens) {
+                // Verrou : un double-clic attend ici, puis voit que la vente est déjà validée.
+                if (PendingSale::withoutGlobalScopes()->lockForUpdate()->find($sale->id)?->statut !== 'en_attente') {
+                    throw new \RuntimeException('Cette vente en attente est déjà traitée.');
+                }
 
-            foreach ($sale->lines as $line) {
-                $stock     = Stock::withoutGlobalScopes()->findOrFail($line->stock_id);
-                $lineTotal = $line->prix_unitaire * $line->quantite;
-                $linePaye  = min($restePaye, $lineTotal);
-                $restePaye = max(0, $restePaye - $lineTotal);
+                $restePaye    = $montantPaye;
+                $createdSales = [];
 
-                $createdSales[] = $this->saleService->vendre(
-                    stock:         $stock,
-                    quantite:      $line->quantite,
-                    shopId:        $shopId,
-                    createdBy:     $user->id,
-                    client:        $sale->client,
-                    cashSessionId: $session->id,
-                    modePaiement:  $sale->mode_paiement,
-                    montantPaye:   $linePaye,
-                    clientNom:     null,
-                );
-            }
+                foreach ($sale->lines as $line) {
+                    $stock     = Stock::withoutGlobalScopes()->findOrFail($line->stock_id);
+                    $lineTotal = $line->prix_unitaire * $line->quantite;
+                    $linePaye  = min($restePaye, $lineTotal);
+                    $restePaye = max(0, $restePaye - $lineTotal);
 
-            // Pro-rater les SalePayments : chaque vente reçoit sa part des moyens de paiement
-            // proportionnellement à son montant_paye, pour éviter la multiplication des montants.
-            if ($sale->mode_paiement === 'comptant' && !empty($lignesMoyens) && $montantPaye > 0) {
-                foreach ($createdSales as $createdSale) {
-                    $ratio = $createdSale->montant_paye / $montantPaye;
-                    foreach ($lignesMoyens as $lm) {
-                        $montantPro = round(floatval($lm['montant']) * $ratio, 2);
-                        if ($montantPro > 0) {
-                            SalePayment::create([
-                                'sale_id'    => $createdSale->id,
-                                'montant'    => $montantPro,
-                                'moyen'      => $lm['moyen'],
-                                'created_by' => $user->id,
-                            ]);
+                    $createdSales[] = $this->saleService->vendre(
+                        stock:         $stock,
+                        quantite:      $line->quantite,
+                        shopId:        $shopId,
+                        createdBy:     $user->id,
+                        client:        $sale->client,
+                        cashSessionId: $session->id,
+                        modePaiement:  $sale->mode_paiement,
+                        montantPaye:   $linePaye,
+                        clientNom:     null,
+                    );
+                }
+
+                // Pro-rater les SalePayments : chaque vente reçoit sa part des moyens de paiement
+                // proportionnellement à son montant_paye, pour éviter la multiplication des montants.
+                if ($sale->mode_paiement === 'comptant' && !empty($lignesMoyens) && $montantPaye > 0) {
+                    foreach ($createdSales as $createdSale) {
+                        $ratio = $createdSale->montant_paye / $montantPaye;
+                        foreach ($lignesMoyens as $lm) {
+                            $montantPro = round(floatval($lm['montant']) * $ratio, 2);
+                            if ($montantPro > 0) {
+                                SalePayment::create([
+                                    'sale_id'    => $createdSale->id,
+                                    'montant'    => $montantPro,
+                                    'moyen'      => $lm['moyen'],
+                                    'created_by' => $user->id,
+                                ]);
+                            }
                         }
                     }
                 }
-            }
 
-            $sale->update([
-                'statut'       => 'validee',
-                'montant_paye' => $montantPaye,
-                'validated_at' => now(),
-            ]);
-        });
+                $sale->update([
+                    'statut'       => 'validee',
+                    'montant_paye' => $montantPaye,
+                    'validated_at' => now(),
+                ]);
+            });
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
         $totalFmt = number_format($totalGeneral, 0, ',', ' ');
         return back()->with('success', "Vente validée — Total : {$totalFmt} F.");

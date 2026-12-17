@@ -6,6 +6,7 @@ use App\Models\Shop;
 use App\Models\Stock;
 use App\Models\StockTransfer;
 use App\Models\User;
+use App\Services\StockTransferService;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -314,5 +315,51 @@ class StockTransferTest extends TestCase
     {
         $this->loginAs($this->caissDest, $this->shopDest);
         $this->post("/dashboard/transferts/{$transfer->id}/valider-reception");
+    }
+
+    // ── Double-clic ─────────────────────────────────────────────────────────
+
+    /** Lance deux fois l'opération avec deux copies lues avant, comme deux clics simultanés. */
+    private function doubleClic(StockTransfer $transfer, callable $operation): void
+    {
+        $copies = [StockTransfer::findOrFail($transfer->id), StockTransfer::findOrFail($transfer->id)];
+
+        $operation(app(StockTransferService::class), $copies[0]);
+        try {
+            $operation(app(StockTransferService::class), $copies[1]);
+        } catch (\Exception $e) {
+            $this->assertStringContainsString('Ce transfert', $e->getMessage());
+            return;
+        }
+        $this->fail('La deuxième opération doit être refusée.');
+    }
+
+    public function test_un_double_clic_n_envoie_le_transfert_qu_une_fois(): void
+    {
+        $transfer = $this->creerTransfert(3);
+
+        $this->doubleClic($transfer, fn ($service, $copie) => $service->validerEnvoi($copie, $this->caissSource->id));
+
+        $this->assertSame(7, $this->stock->fresh()->quantite);
+    }
+
+    public function test_un_double_clic_ne_recoit_le_transfert_qu_une_fois(): void
+    {
+        $transfer = $this->creerTransfert(3);
+        $this->validerEnvoi($transfer);
+
+        $this->doubleClic($transfer, fn ($service, $copie) => $service->validerReception($copie, $this->caissDest->id));
+
+        $this->assertEquals(3, Stock::where('shopId', $this->shopDest->id)->sum('quantite'));
+    }
+
+    public function test_un_double_clic_n_annule_le_transfert_qu_une_fois(): void
+    {
+        $transfer = $this->creerTransfert(3);
+        $this->validerEnvoi($transfer);
+
+        $this->doubleClic($transfer, fn ($service, $copie) => $service->annuler($copie));
+
+        $this->assertSame(10, $this->stock->fresh()->quantite);
     }
 }
