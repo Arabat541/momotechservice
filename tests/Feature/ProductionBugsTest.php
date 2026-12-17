@@ -290,6 +290,26 @@ class ProductionBugsTest extends TestCase
         $this->get(route('caisse.z-report.pdf', $caisse->id))->assertOk();
     }
 
+    public function test_rembourser_une_dette_caisse_fermee_est_refuse(): void
+    {
+        $client = $this->creerRevendeur(solde: 20000);
+        $this->fermerCaisse($this->ouvrirCaisse(1000, ilYaJours: 1), 1000);
+        $this->loginAs($this->caissiere);
+        $rembourser = fn() => $this->post(route('clients.remboursement', $client->id), [
+            'lignes' => [['moyen' => 'especes', 'montant' => 5000]],
+        ]);
+
+        $rembourser()->assertSessionHas('error');
+        $this->assertStringContainsString('caisse', session('error'));
+        $this->assertEquals(20000, $client->fresh()->solde_credit);
+        $this->assertDatabaseMissing('credit_transactions', ['client_id' => $client->id]);
+
+        $caisse = $this->ouvrirCaisse(1000);
+        $rembourser()->assertSessionHas('success');
+        $this->assertEquals(15000, $client->fresh()->solde_credit);
+        $this->assertEquals(0, $this->fermerCaisse($caisse, 6000)->ecart);
+    }
+
     public function test_dette_remboursee_puis_rendue_dans_la_meme_session_equilibre_la_caisse(): void
     {
         $caisse = $this->ouvrirCaisse(1000);

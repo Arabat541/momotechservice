@@ -463,6 +463,10 @@ class RepairController extends Controller
         $totalLignes = collect($validated['lignes'])->sum(fn($l) => floatval($l['montant']));
         $session     = $this->cashSessionService->sessionOuverte($shopId);
 
+        if (!$session) {
+            return back()->with('error', 'La caisse doit être ouverte avant d\'enregistrer un paiement.');
+        }
+
         try {
             DB::transaction(function () use ($repair, $validated, $totalLignes, $user, $session) {
                 // Re-lire avec verrou pour éviter le surpaiement concurrent
@@ -479,7 +483,7 @@ class RepairController extends Controller
                         'moyen'           => $ligne['moyen'],
                         'notes'           => $ligne['notes'] ?? null,
                         'created_by'      => $user->id,
-                        'cash_session_id' => $session?->id,
+                        'cash_session_id' => $session->id,
                     ]);
                 }
 

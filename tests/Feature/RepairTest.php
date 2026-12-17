@@ -472,4 +472,32 @@ class RepairTest extends TestCase
         $this->assertSame(0, Repair::where('shopId', $this->shop->id)->count());
         $this->assertSame(5, $stock->fresh()->quantite);
     }
+
+    // ── Paiement et caisse ──────────────────────────────────────────────────
+
+    private function payer(Repair $repair, int $montant, string $moyen = 'especes')
+    {
+        return $this->post(route('repairs.paiement', $repair->id), [
+            'lignes' => [['moyen' => $moyen, 'montant' => $montant]],
+        ]);
+    }
+
+    public function test_payer_une_reparation_caisse_fermee_est_refuse(): void
+    {
+        $hier   = $this->ouvrirCaisse(ilYaJours: 1);
+        $repair = $this->creerReparation($this->creerStock());
+        app(CashSessionService::class)->fermer($hier, 10000);
+
+        foreach (['especes', 'cheque'] as $moyen) {
+            $this->payer($repair, 5000, $moyen)->assertSessionHas('error');
+        }
+        $this->assertStringContainsString('caisse', session('error'));
+        $this->assertSame(0, RepairPayment::where('repair_id', $repair->id)->count());
+        $this->assertEquals(14000, $repair->fresh()->reste_a_payer);
+
+        $caisse = $this->ouvrirCaisse();
+        $this->payer($repair, 5000)->assertSessionHas('success');
+        $this->assertEquals(9000, $repair->fresh()->reste_a_payer);
+        $this->assertEquals(0, app(CashSessionService::class)->fermer($caisse, 15000)->ecart);
+    }
 }

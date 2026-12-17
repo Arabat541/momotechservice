@@ -303,6 +303,10 @@ class BusinessLogicTest extends TestCase
             'nom' => 'Revendeur Rembourse', 'telephone' => '0700000013',
             'type' => 'revendeur', 'credit_limite' => 50000, 'solde_credit' => 20000,
         ]);
+        CashSession::create([
+            'shopId' => $this->shop->id, 'userId' => $this->caissiere->id,
+            'date' => now()->toDateString(), 'montant_ouverture' => 0, 'statut' => 'ouverte',
+        ]);
 
         $this->loginAs($this->caissiere, $this->shop);
 

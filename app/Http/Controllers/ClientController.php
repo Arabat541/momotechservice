@@ -261,8 +261,12 @@ class ClientController extends Controller
         $credit = app(\App\Services\CreditService::class);
         $caisse = app(\App\Services\CashSessionService::class)->sessionOuverte($client->shopId);
 
+        if (!$caisse) {
+            return back()->with('error', 'La caisse doit être ouverte avant d\'enregistrer un remboursement.');
+        }
+
         try {
-            $credit->enregistrerRemboursement($client, $montant, $user->id, $validated['notes'] ?? null, $moyen, $caisse?->id);
+            $credit->enregistrerRemboursement($client, $montant, $user->id, $validated['notes'] ?? null, $moyen, $caisse->id);
         } catch (\RuntimeException $e) {
             return back()->with('error', $e->getMessage());
         }
