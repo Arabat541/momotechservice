@@ -150,9 +150,14 @@ class ArticleController extends Controller
         $shopId = $request->attributes->get('shopId');
         $vente  = Sale::where('id', $id)->where('shopId', $shopId)->firstOrFail();
 
-        $this->saleService->annuler($vente, $request->attributes->get('user')->id);
+        $aRendre = $this->saleService->annuler($vente, $request->attributes->get('user')->id);
 
-        return back()->with('success', 'Vente annulée, stock restauré.');
+        $message = 'Vente annulée, stock restauré.';
+        if ($aRendre > 0) {
+            $message .= ' À rendre au client en espèces : ' . number_format($aRendre, 0, ',', ' ') . ' F.';
+        }
+
+        return back()->with('success', $message);
     }
 
     public function edit(Request $request, string $id)

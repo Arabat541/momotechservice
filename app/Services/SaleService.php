@@ -82,43 +82,42 @@ class SaleService
         });
     }
 
-    public function annuler(Sale $vente, string $userId): void
+    /**
+     * Annule la vente et retourne la somme à rendre en espèces au client (vente à crédit).
+     *
+     * Ce que le client a déjà versé (acompte, ou remboursement de cette dette) lui est
+     * rendu en espèces. L'avoir n'efface donc que la dette restante, jamais d'autres dettes.
+     */
+    public function annuler(Sale $vente, string $userId): float
     {
-        DB::transaction(function () use ($vente, $userId) {
+        return DB::transaction(function () use ($vente, $userId) {
             $stock = Stock::withoutGlobalScopes()->find($vente->stockId);
             if ($stock) {
                 $stock->increment('quantite', $vente->quantite);
             }
 
-            if ($vente->statut === 'credit' && $vente->client_id) {
-                $client = $vente->client()->withoutGlobalScopes()->first();
-                if ($client) {
-                    // Annuler la dette (reste_credit) via un avoir de crédit traçable.
-                    if ($vente->reste_credit > 0) {
-                        $this->creditService->enregistrerAvoir(
-                            $client,
-                            $vente->reste_credit,
-                            $userId,
-                            "Avoir — annulation vente {$vente->numeroVente}"
-                        );
-                    }
+            $aRendre = $vente->mode_paiement === 'credit' ? $vente->montant_paye : 0.0;
 
-                    // Si un acompte en espèces avait été perçu, l'enregistrer comme avoir
-                    // distinct pour que le solde crédit reflète l'intégralité du remboursement dû.
-                    if ($vente->montant_paye > 0) {
-                        $this->creditService->enregistrerAvoir(
-                            $client,
-                            $vente->montant_paye,
-                            $userId,
-                            "Avoir acompte espèces — annulation vente {$vente->numeroVente}"
-                        );
+            if ($vente->statut === 'credit' && $vente->client_id && $vente->reste_credit > 0) {
+                $client = Client::withoutGlobalScopes()->lockForUpdate()->find($vente->client_id);
+                if ($client) {
+                    $avoir    = min($vente->reste_credit, $client->solde_credit);
+                    $aRendre += $vente->reste_credit - $avoir;
+
+                    if ($avoir > 0) {
+                        $notes = "Avoir — annulation vente {$vente->numeroVente}";
+                        if ($aRendre > 0) {
+                            $notes .= ' — ' . number_format($aRendre, 0, ',', ' ') . ' F à rendre en espèces';
+                        }
+                        $this->creditService->enregistrerAvoir($client, $avoir, $userId, $notes);
                     }
                 }
-                // Les transactions dette originales sont supprimées ; les avoirs sont la trace d'annulation
-                $vente->creditTransactions()->delete();
             }
 
+            // Les lignes de dette restent dans le relevé : l'avoir les compense.
             $vente->delete();
+
+            return $aRendre;
         });
     }
 }

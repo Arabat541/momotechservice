@@ -102,7 +102,7 @@
                 <div class="flex items-center justify-between py-1 border-b border-gray-50 last:border-0">
                     <div>
                         <span class="px-2 py-0.5 text-xs rounded-full {{ $tx->type === 'dette' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700' }}">
-                            {{ $tx->type === 'dette' ? 'Crédit' : 'Remb.' }}
+                            {{ ['dette' => 'Crédit', 'avoir' => 'Avoir'][$tx->type] ?? 'Remb.' }}
                         </span>
                         <span class="text-xs text-gray-400 ml-2">{{ \Carbon\Carbon::parse($tx->created_at)->format('d/m/Y') }}</span>
                     </div>

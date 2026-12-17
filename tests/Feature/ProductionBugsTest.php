@@ -11,6 +11,8 @@ use App\Models\Shop;
 use App\Models\Stock;
 use App\Models\StockTransfer;
 use App\Models\User;
+use App\Services\CreditService;
+use App\Services\SaleService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -135,25 +137,62 @@ class ProductionBugsTest extends TestCase
         $this->vendreACreditPuisAnnuler($client, $this->creerStock(), acompte: 0);
 
         $this->assertEquals(5000, $client->fresh()->solde_credit);
-        $avoir = CreditTransaction::where('client_id', $client->id)->sole();
-        $this->assertSame('avoir', $avoir->type);
+        $avoir = CreditTransaction::where('client_id', $client->id)->where('type', 'avoir')->sole();
         $this->assertEquals(14000, $avoir->montant);
         $this->assertEquals(5000, $avoir->solde_apres);
         $this->assertSame($this->caissiere->id, $avoir->created_by);
     }
 
-    public function test_annuler_une_vente_a_credit_impute_l_acompte_sur_les_autres_dettes(): void
+    /** Dettes moins remboursements et avoirs : doit suivre la variation du solde. */
+    private function totalReleve(Client $client): float
+    {
+        return CreditTransaction::where('client_id', $client->id)->get()
+            ->sum(fn ($tx) => $tx->type === 'dette' ? $tx->montant : -$tx->montant);
+    }
+
+    public function test_annuler_une_vente_a_credit_rend_l_acompte_en_especes(): void
     {
         $client = $this->creerRevendeur(solde: 20000);
 
         $this->vendreACreditPuisAnnuler($client, $this->creerStock(), acompte: 4000);
 
-        // 20000 + 10000 (reste dû) − 10000 (avoir dette) − 4000 (avoir acompte)
-        $this->assertEquals(16000, $client->fresh()->solde_credit);
-        $this->assertEqualsCanonicalizing(
-            [10000.0, 4000.0],
-            CreditTransaction::where('client_id', $client->id)->where('type', 'avoir')->pluck('montant')->all()
+        // L'acompte est rendu en espèces : il ne réduit pas les autres dettes.
+        $this->assertStringContainsString('4 000 F', session('success'));
+        $this->assertEquals(20000, $client->fresh()->solde_credit);
+        $avoir = CreditTransaction::where('client_id', $client->id)->where('type', 'avoir')->sole();
+        $this->assertEquals(10000, $avoir->montant);
+        $this->assertStringContainsString('4 000 F', $avoir->notes);
+        $this->assertEquals(0, $this->totalReleve($client));
+    }
+
+    public function test_annuler_une_vente_a_credit_deja_remboursee_rend_la_somme_versee(): void
+    {
+        $client = $this->creerRevendeur();
+        $stock  = $this->creerStock();
+        $vente  = app(SaleService::class)->vendre(
+            $stock, 2, $this->shop->id, $this->caissiere->id, $client, modePaiement: 'credit', montantPaye: 4000,
         );
+        // 10000 dus, dont 7000 déjà remboursés : il reste 3000 à effacer.
+        app(CreditService::class)->enregistrerRemboursement($client->fresh(), 7000, $this->caissiere->id);
+        $this->loginAs($this->caissiere);
+
+        $this->delete(route('article.annuler', $vente->id))->assertSessionHas('success');
+
+        $this->assertStringContainsString('11 000 F', session('success')); // 4000 + 7000
+        $this->assertEquals(0, $client->fresh()->solde_credit);
+        $this->assertEquals(3000, CreditTransaction::where('client_id', $client->id)->where('type', 'avoir')->sole()->montant);
+        $this->assertEquals(0, $this->totalReleve($client));
+    }
+
+    public function test_un_avoir_n_est_pas_affiche_comme_un_remboursement(): void
+    {
+        $client = $this->creerRevendeur(solde: 5000);
+        app(CreditService::class)->enregistrerAvoir($client, 5000, $this->caissiere->id);
+        $this->loginAs($this->patron);
+
+        foreach ([route('credit.index'), route('clients.show', $client->id)] as $url) {
+            $this->get($url)->assertOk()->assertSeeText('Avoir')->assertDontSeeText('Remboursement');
+        }
     }
 
     // ── 3. Suppression d'un article transféré ───────────────────────────────
