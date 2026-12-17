@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Jobs\EnvoyerSmsJob;
 use App\Models\Repair;
+use App\Models\Settings;
 use Illuminate\Console\Command;
 
 class EnvoyerRelances extends Command
@@ -16,6 +17,7 @@ class EnvoyerRelances extends Command
         $dispatches = 0;
 
         $repairs = Repair::withoutGlobalScopes()
+            ->whereIn('shopId', Settings::boutiquesAvecSms())
             ->nonRecuperees()
             ->where('mis_en_vente', false)
             ->where(function ($q) {

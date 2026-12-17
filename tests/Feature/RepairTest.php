@@ -574,6 +574,7 @@ class RepairTest extends TestCase
 
     public function test_un_appareil_mis_en_vente_ne_recoit_plus_de_relance(): void
     {
+        $this->activerSms();
         \Illuminate\Support\Facades\Queue::fake();
         $repair = $this->creerAppareilAbandonne();
         $this->get(route('relances.index'))->assertOk()->assertSee($repair->numeroReparation);
@@ -709,7 +710,7 @@ class RepairTest extends TestCase
     private function smsEnvoyes(): array
     {
         return \Illuminate\Support\Facades\Http::recorded()
-            ->each(fn($r) => $this->assertSame('0700000001', $r[0]['To']))
+            ->each(fn($r) => $this->assertSame('+2250700000001', $r[0]['To']))
             ->map(fn($r) => $r[0]['Body'])->all();
     }
 
@@ -804,6 +805,48 @@ class RepairTest extends TestCase
 
         $this->loginAs($this->patron, $this->shop);
         $this->mettreEnVente($repair)->assertSessionHas('success');
+    }
+
+    public function test_sans_sms_actifs_aucune_relance_n_est_annoncee_ni_comptee(): void
+    {
+        $repair = $this->creerAppareilPret(ilYaJours: 40);
+
+        // Aucun réglage, puis réglages présents mais désactivés.
+        foreach ([null, ['enabled' => false, 'provider' => 'twilio']] as $reglage) {
+            \App\Models\Settings::updateOrCreate(['shopId' => $this->shop->id], ['companyInfo' => [], 'warranty' => [], 'sms_config' => $reglage]);
+
+            $this->get(route('relances.index'))->assertOk()->assertSee($repair->numeroReparation)
+                ->assertSee('Appelez-les pour les prévenir')->assertDontSee(route('relances.relancer', $repair->id))
+                ->assertDontSee('envoyées chaque matin');
+            $this->post(route('relances.relancer', $repair->id))->assertSessionHas('error')->assertSessionMissing('success');
+            $this->artisan('app:envoyer-relances')->assertSuccessful();
+
+            $this->assertSame(0, $repair->fresh()->relance_count);
+            $this->assertNull($repair->fresh()->derniere_relance);
+        }
+
+        // Une fois les SMS activés, l'appareil n'a pas perdu ses relances.
+        $this->activerSms();
+        $this->get(route('relances.index'))->assertSee(route('relances.relancer', $repair->id))->assertDontSee('Appelez-les pour les prévenir');
+        $this->artisan('app:envoyer-relances')->assertSuccessful();
+        $this->assertCount(1, $this->smsEnvoyes());
+        $this->assertSame(1, $repair->fresh()->relance_count);
+    }
+
+    public function test_le_numero_est_envoye_au_format_international(): void
+    {
+        $this->activerSms();
+        $attendus = [
+            '0700000001' => '+2250700000001', '07 00-00.00 01' => '+2250700000001', '2250700000001' => '+2250700000001',
+            '+225 07 00 00 00 01' => '+2250700000001', '002250700000001' => '+2250700000001',
+            '+33612345678' => '+33612345678', '0033612345678' => '+33612345678',
+            '07000001' => '07000001', // ancien numéro à 8 chiffres : on ne devine pas
+        ];
+        foreach (array_keys($attendus) as $numero) {
+            app(\App\Services\SmsService::class)->envoyerPretPourRetrait((string) $numero, 'REP-1', $this->shop->id);
+        }
+
+        $this->assertSame(array_values($attendus), \Illuminate\Support\Facades\Http::recorded()->map(fn($r) => $r[0]['To'])->all());
     }
 
     public function test_les_relances_comptent_a_partir_du_jour_ou_l_appareil_est_pret(): void

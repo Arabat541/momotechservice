@@ -81,7 +81,9 @@
                         {{ $repair->derniere_relance?->format('d/m/Y H:i') ?? '—' }}
                     </td>
                     <td class="px-6 py-4 text-right">
-                        @if($repair->relance_count < 2)
+                        @if(!in_array($repair->shopId, $boutiquesAvecSms))
+                        <span class="text-xs text-gray-400 italic">SMS inactifs</span>
+                        @elseif($repair->relance_count < 2)
                         <form method="POST" action="{{ route('relances.relancer', $repair->id) }}" class="inline">
                             @csrf
                             <button type="submit"
@@ -113,10 +115,17 @@
     </div>
     @endif
 
+    @if($repairs->whereNotIn('shopId', $boutiquesAvecSms)->isNotEmpty())
+    <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4 text-sm text-yellow-800">
+        <i class="fas fa-exclamation-triangle mr-2"></i>
+        Les SMS ne sont pas activés : aucun message n'est envoyé aux clients. Appelez-les pour les prévenir.
+    </div>
+    @else
     <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 text-sm text-blue-800">
         <i class="fas fa-info-circle mr-2"></i>
         Les relances automatiques sont envoyées chaque matin à 9h (J+7 et J+14 après la fin de réparation).
         Vous pouvez aussi déclencher une relance manuellement depuis cette page.
     </div>
+    @endif
 </div>
 @endsection

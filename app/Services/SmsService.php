@@ -38,10 +38,24 @@ class SmsService
             return false;
         }
 
+        $telephone = $this->formatInternational($telephone);
+
         return match ($config['provider'] ?? '') {
             'twilio'   => $this->envoyerTwilio($config, $telephone, $message),
             'orange'   => $this->envoyerOrange($config, $telephone, $message),
             default    => false,
+        };
+    }
+
+    /** « 07 00 00 00 01 » devient « +2250700000001 ». Un numéro non reconnu part tel qu'il a été saisi. */
+    private function formatInternational(string $telephone): string
+    {
+        $numero = preg_replace('/^00/', '+', preg_replace('/[^\d+]/', '', $telephone));
+
+        return match (1) {
+            preg_match('/^\d{10}$/', $numero)    => "+225{$numero}",
+            preg_match('/^225\d{10}$/', $numero) => "+{$numero}",
+            default                              => $numero,
         };
     }
 

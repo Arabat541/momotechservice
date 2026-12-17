@@ -13,6 +13,14 @@ class Settings extends BaseModel
         'sms_config'  => 'array',
     ];
 
+    /** Identifiants des boutiques dont les SMS sont activés. */
+    public static function boutiquesAvecSms(): array
+    {
+        return self::withoutGlobalScopes()->get()
+            ->filter(fn (self $s) => $s->sms_config['enabled'] ?? false)
+            ->pluck('shopId')->all();
+    }
+
     public function shop()
     {
         return $this->belongsTo(Shop::class, 'shopId');
