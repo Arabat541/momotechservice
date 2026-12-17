@@ -162,7 +162,7 @@ class ArticleController extends Controller
 
         $message = 'Vente annulée, stock restauré.';
         if ($aRendre > 0) {
-            $message .= ' À rendre au client en espèces : ' . number_format($aRendre, 0, ',', ' ') . ' F.';
+            $message .= ($vente->mode_paiement === 'credit' ? ' À rendre au client en espèces : ' : ' À rendre au client : ') . number_format($aRendre, 0, ',', ' ') . ' F.';
         }
 
         return back()->with('success', $message);

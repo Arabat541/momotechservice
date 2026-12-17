@@ -79,8 +79,10 @@ class CashSessionService
         // d'ouverture de la réparation.
         $totalRepairPayments = RepairPayment::where('cash_session_id', $session->id)->sum('montant');
 
+        $totalDettes = $session->remboursementsDette()->sum('montant');
+
         $totalRendu = $session->refunds()->sum('montant');
 
-        return $session->montant_ouverture + $totalVentes + $totalRepairPayments - $totalRendu;
+        return $session->montant_ouverture + $totalVentes + $totalRepairPayments + $totalDettes - $totalRendu;
     }
 }

@@ -84,6 +84,7 @@ class CashSessionController extends Controller
         $ventesComptant = $session->sales->where('mode_paiement', 'comptant');
         $ventesCredit   = $session->sales->where('mode_paiement', 'credit');
         $repairPayments = RepairPayment::where('cash_session_id', $session->id)->get();
+        $totalDettes    = $session->remboursementsDette()->sum('montant');
 
         return [
             'session'                     => $session,
@@ -94,7 +95,8 @@ class CashSessionController extends Controller
             'total_acomptes'              => $ventesCredit->sum('montant_paye'),
             'nb_paiements_reparations'    => $repairPayments->count(),
             'total_paiements_reparations' => $repairPayments->sum('montant'),
-            'total_encaisse'              => $session->sales->sum('montant_paye') + $repairPayments->sum('montant'),
+            'total_encaisse'              => $session->sales->sum('montant_paye') + $repairPayments->sum('montant') + $totalDettes,
+            'total_remboursements_dettes' => $totalDettes,
             'total_rendu'                 => $session->refunds->sum('montant'),
             'montant_ouverture'           => $session->montant_ouverture,
             'montant_fermeture_attendu'   => $session->montant_fermeture_attendu,

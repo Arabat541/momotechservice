@@ -84,10 +84,10 @@ class SaleService
     }
 
     /**
-     * Annule la vente et retourne la somme à rendre en espèces au client (vente à crédit).
+     * Annule la vente et retourne la somme à rendre au client.
      *
-     * Ce que le client a déjà versé (acompte, ou remboursement de cette dette) lui est
-     * rendu en espèces. L'avoir n'efface donc que la dette restante, jamais d'autres dettes.
+     * Tout ce que le client a déjà versé (paiement comptant, acompte, remboursement de cette
+     * dette) lui est rendu. L'avoir n'efface donc que la dette restante, jamais d'autres dettes.
      *
      * @param CashSession|null $caisse Caisse ouverte d'où sort l'argent rendu.
      * @throws \DomainException S'il faut rendre de l'argent alors que la caisse est fermée.
@@ -100,7 +100,7 @@ class SaleService
                 $stock->increment('quantite', $vente->quantite);
             }
 
-            $aRendre = $vente->mode_paiement === 'credit' ? $vente->montant_paye : 0.0;
+            $aRendre = (float) $vente->montant_paye;
 
             if ($vente->statut === 'credit' && $vente->client_id && $vente->reste_credit > 0) {
                 $client = Client::withoutGlobalScopes()->lockForUpdate()->find($vente->client_id);
@@ -123,7 +123,7 @@ class SaleService
                     throw new \DomainException('La caisse doit être ouverte : ' . number_format($aRendre, 0, ',', ' ') . ' F sont à rendre au client.');
                 }
 
-                // Acompte reçu dans cette même caisse : supprimer la vente suffit à le décompter.
+                // Paiement reçu dans cette même caisse : supprimer la vente suffit à le décompter.
                 $sortie = $aRendre - ($vente->cash_session_id === $caisse->id ? $vente->montant_paye : 0);
                 if ($sortie > 0) {
                     $caisse->refunds()->create([

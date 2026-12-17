@@ -259,9 +259,10 @@ class ClientController extends Controller
 
         $user   = $request->attributes->get('user');
         $credit = app(\App\Services\CreditService::class);
+        $caisse = app(\App\Services\CashSessionService::class)->sessionOuverte($client->shopId);
 
         try {
-            $credit->enregistrerRemboursement($client, $montant, $user->id, $validated['notes'] ?? null, $moyen);
+            $credit->enregistrerRemboursement($client, $montant, $user->id, $validated['notes'] ?? null, $moyen, $caisse?->id);
         } catch (\RuntimeException $e) {
             return back()->with('error', $e->getMessage());
         }

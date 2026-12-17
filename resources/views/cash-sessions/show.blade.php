@@ -128,11 +128,11 @@
     </div>
     @endif
 
-    {{-- Espèces rendues --}}
+    {{-- Argent rendu --}}
     @if($session->refunds->isNotEmpty())
     <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
         <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
-            <h2 class="font-semibold text-gray-900">Espèces rendues ({{ $session->refunds->count() }})</h2>
+            <h2 class="font-semibold text-gray-900">Argent rendu ({{ $session->refunds->count() }})</h2>
             <span class="text-sm font-medium text-red-600">
                 Total : −{{ number_format($session->refunds->sum('montant'), 0, ',', ' ') }} F
             </span>

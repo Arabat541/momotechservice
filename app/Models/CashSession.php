@@ -54,6 +54,11 @@ class CashSession extends BaseModel
         return $this->hasMany(CashRefund::class, 'cash_session_id');
     }
 
+    public function remboursementsDette()
+    {
+        return $this->hasMany(CreditTransaction::class, 'cash_session_id')->where('type', 'remboursement');
+    }
+
     public function isOuverte(): bool
     {
         return $this->statut === 'ouverte';
