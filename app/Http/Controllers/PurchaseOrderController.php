@@ -47,9 +47,8 @@ class PurchaseOrderController extends Controller
         }
 
         $suppliers = Supplier::where('actif', true)->orderBy('nom')->get();
-        $stocks    = Stock::where('seuil_alerte', '>', 0)
-            ->orderByRaw('quantite - seuil_alerte ASC')
-            ->get();
+        // Articles en alerte d'abord, puis par nom.
+        $stocks    = Stock::orderBy('nom')->get()->sortByDesc(fn($stock) => $stock->isEnAlerte());
 
         return view('purchase-orders.create', compact('suppliers', 'stocks'));
     }

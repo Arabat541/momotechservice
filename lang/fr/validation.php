@@ -235,6 +235,7 @@ return [
         'prixAchatUnitaire'             => 'prix d\'achat',
         'prixGros'                      => 'prix de gros',
         'prixVente'                     => 'prix de vente',
+        'prix_achat_affiche'            => 'prix d\'achat affiché',
         'prix_demi_gros'                => 'prix demi-gros',
         'prix_estime'                   => 'prix estimé',
         'prix_revendeur'                => 'prix revendeur',

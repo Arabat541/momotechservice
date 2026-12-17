@@ -396,6 +396,7 @@
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">Prix d'achat (cfa)</label>
+                    <input type="hidden" name="prix_achat_affiche" :value="editItem.prixAchatAffiche">
                     <input type="number" name="prixAchat" x-model="editItem.prixAchat" required step="any" class="w-full border rounded-lg px-3 py-2 no-spinner"
                            @input="editItem.beneficeNetAttendu = editItem.prixVente - editItem.prixAchat">
                 </div>
@@ -471,7 +472,7 @@ function stocksPage() {
         historiqueNom: '',
         historiqueData: [],
         openEdit(item) {
-            this.editItem = { ...item, quantiteAffichee: item.quantite, beneficeNetAttendu: item.prixVente - item.prixAchat };
+            this.editItem = { ...item, quantiteAffichee: item.quantite, prixAchatAffiche: item.prixAchat, beneficeNetAttendu: item.prixVente - item.prixAchat };
             this.editAction = '/dashboard/stocks/' + item.id;
             this.showEdit = true;
         },

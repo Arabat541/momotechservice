@@ -113,6 +113,7 @@ class StockController extends Controller
             'quantite'       => 'required|integer|min:0|max:9999999',
             'quantite_affichee' => 'required|integer', // quantité à l'ouverture du formulaire
             'prixAchat'      => 'required|numeric|min:0|max:99999999',
+            'prix_achat_affiche' => 'required|numeric', // prix d'achat à l'ouverture du formulaire
             'prixVente'      => 'required|numeric|min:0|max:99999999',
             'prix_revendeur' => 'nullable|numeric|min:0|max:99999999',
             'prix_demi_gros' => 'nullable|numeric|min:0|max:99999999',
@@ -122,26 +123,35 @@ class StockController extends Controller
         ]);
 
         $quantiteModifiee = $validated['quantite'] != $validated['quantite_affichee'];
+        $prixAchatModifie = $validated['prixAchat'] != $validated['prix_achat_affiche'];
 
-        $erreur = DB::transaction(function () use ($id, $validated, $quantiteModifiee) {
-            // Relire sous verrou : des ventes ont pu passer depuis l'ouverture du formulaire.
+        $erreur = DB::transaction(function () use ($id, $validated, $quantiteModifiee, $prixAchatModifie) {
+            // Relire sous verrou : des ventes ou une livraison ont pu passer depuis l'ouverture du formulaire.
             $stock = Stock::lockForUpdate()->findOrFail($id);
 
             if ($quantiteModifiee && $stock->quantite != $validated['quantite_affichee']) {
                 return "Rien n'a été enregistré : le stock de « {$stock->nom} » est passé de {$validated['quantite_affichee']} à {$stock->quantite} pendant la modification. Vérifiez la quantité puis recommencez.";
             }
 
+            if ($prixAchatModifie && $stock->prixAchat != $validated['prix_achat_affiche']) {
+                $prix = fn($montant) => number_format($montant, 0, ',', ' ') . ' F';
+
+                return "Rien n'a été enregistré : le prix d'achat de « {$stock->nom} » est passé de {$prix($validated['prix_achat_affiche'])} à {$prix($stock->prixAchat)} pendant la modification. Vérifiez le prix puis recommencez.";
+            }
+
+            $prixAchat = $prixAchatModifie ? $validated['prixAchat'] : $stock->prixAchat;
+
             $stock->update([
                 'nom'                => $validated['nom'],
                 'quantite'           => $quantiteModifiee ? $validated['quantite'] : $stock->quantite,
-                'prixAchat'          => $validated['prixAchat'],
+                'prixAchat'          => $prixAchat,
                 'prixVente'          => $validated['prixVente'],
                 'prix_revendeur'     => $validated['prix_revendeur'] ?: null,
                 'prix_demi_gros'     => $validated['prix_demi_gros'] ?: null,
                 'prixGros'           => $validated['prixGros'] ?: null,
                 'seuil_alerte'       => $validated['seuil_alerte'] ?? 0,
                 'seuil_epuise'       => $validated['seuil_epuise'] ?? 0,
-                'beneficeNetAttendu' => $validated['prixVente'] - $validated['prixAchat'],
+                'beneficeNetAttendu' => $validated['prixVente'] - $prixAchat,
             ]);
 
             return null;

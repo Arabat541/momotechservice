@@ -56,7 +56,7 @@
                         <div class="grid grid-cols-12 gap-2 items-end">
                             <div class="col-span-5">
                                 <label x-show="idx === 0" class="block text-xs text-gray-500 mb-1">Article</label>
-                                <select :name="'lignes['+idx+'][stock_id]'" class="w-full border border-gray-300 rounded-lg px-2 py-2 text-sm focus:ring-2 focus:ring-blue-500">
+                                <select :name="'lignes['+idx+'][stock_id]'" x-model="line.stock_id" class="w-full border border-gray-300 rounded-lg px-2 py-2 text-sm focus:ring-2 focus:ring-blue-500">
                                     <option value="">Article libre</option>
                                     @foreach($stocks as $stock)
                                     <option value="{{ $stock->id }}">{{ $stock->nom }}</option>
@@ -109,10 +109,10 @@
 <script>
 function purchaseInvoiceForm() {
     return {
-        lines: [{ designation: '', quantite: 1, prix: 0 }],
+        lines: [{ stock_id: '', designation: '', quantite: 1, prix: 0 }],
         total: 0,
         addLine() {
-            this.lines.push({ designation: '', quantite: 1, prix: 0 });
+            this.lines.push({ stock_id: '', designation: '', quantite: 1, prix: 0 });
         },
         removeLine(idx) {
             this.lines.splice(idx, 1);

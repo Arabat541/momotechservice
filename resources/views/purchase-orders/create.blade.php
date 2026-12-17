@@ -8,10 +8,11 @@
         <h1 class="text-2xl font-bold text-gray-900">Nouveau bon de commande</h1>
     </div>
 
-    @if($stocks->where('seuil_alerte', '>', 0)->count() > 0)
+    @php $enAlerte = $stocks->filter->isEnAlerte()->count(); @endphp
+    @if($enAlerte > 0)
     <div class="bg-orange-50 border border-orange-200 rounded-xl p-4 text-sm text-orange-800">
         <i class="fas fa-exclamation-triangle mr-2"></i>
-        <strong>{{ $stocks->where('seuil_alerte', '>', 0)->count() }} article(s)</strong> sont en dessous de leur seuil d'alerte et apparaissent en haut de la liste.
+        <strong>{{ $enAlerte }} article(s)</strong> sont en dessous de leur seuil d'alerte et apparaissent en haut de la liste.
     </div>
     @endif
 
@@ -58,15 +59,14 @@
                         <div class="grid grid-cols-12 gap-2 items-end">
                             <div class="col-span-5">
                                 <label x-show="idx === 0" class="block text-xs text-gray-500 mb-1">Article (stock)</label>
-                                <select :name="'lignes['+idx+'][stock_id]'" @change="onStockChange($event, idx)"
+                                <select :name="'lignes['+idx+'][stock_id]'" x-model="line.stock_id" @change="onStockChange($event, idx)"
                                     class="w-full border border-gray-300 rounded-lg px-2 py-2 text-sm focus:ring-2 focus:ring-blue-500">
                                     <option value="">Choisir un article...</option>
                                     @foreach($stocks as $stock)
                                     <option value="{{ $stock->id }}"
                                         data-nom="{{ $stock->nom }}"
-                                        data-prix="{{ $stock->prixAchat }}"
-                                        data-alerte="{{ $stock->seuil_alerte > 0 ? '⚠ ' : '' }}">
-                                        {{ $stock->seuil_alerte > 0 ? '⚠ ' : '' }}{{ $stock->nom }} (stock: {{ $stock->quantite }})
+                                        data-prix="{{ $stock->prixAchat }}">
+                                        {{ $stock->isEnAlerte() ? '⚠ ' : '' }}{{ $stock->nom }} (stock: {{ $stock->quantite }})
                                     </option>
                                     @endforeach
                                 </select>
@@ -116,9 +116,9 @@
 <script>
 function purchaseOrderForm() {
     return {
-        lines: [{ designation: '', quantite: 1, prix: 0 }],
+        lines: [{ stock_id: '', designation: '', quantite: 1, prix: 0 }],
         total: 0,
-        addLine() { this.lines.push({ designation: '', quantite: 1, prix: 0 }); },
+        addLine() { this.lines.push({ stock_id: '', designation: '', quantite: 1, prix: 0 }); },
         removeLine(idx) { this.lines.splice(idx, 1); this.calcTotal(); },
         onStockChange(e, idx) {
             const opt = e.target.selectedOptions[0];

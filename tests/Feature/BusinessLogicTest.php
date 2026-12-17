@@ -352,7 +352,7 @@ class BusinessLogicTest extends TestCase
         $modifier = fn(int $affichee, int $quantite, int $prix) => $this->put(route('stocks.update', $stock->id), [
             'nom' => 'Batterie', 'prixAchat' => 1000, 'prixVente' => $prix,
             'prix_revendeur' => '', 'prix_demi_gros' => '', 'prixGros' => '',
-            'quantite' => $quantite, 'quantite_affichee' => $affichee,
+            'quantite' => $quantite, 'quantite_affichee' => $affichee, 'prix_achat_affiche' => 1000,
         ]);
 
         // Formulaire ouvert avec 10 en stock, puis 2 vendus.
@@ -374,5 +374,40 @@ class BusinessLogicTest extends TestCase
 
         // Le formulaire envoie bien la quantité affichée à l'ouverture.
         $this->get(route('stocks.index'))->assertOk()->assertSee('name="quantite_affichee"', false);
+    }
+
+    public function test_modifier_un_article_garde_le_prix_d_achat_d_une_livraison_arrivee_entre_temps(): void
+    {
+        $stock = Stock::create([
+            'shopId' => $this->shop->id, 'nom' => 'Batterie', 'categorie' => 'piece_detachee',
+            'quantite' => 10, 'prixAchat' => 1000, 'prixVente' => 3000,
+        ]);
+        $this->loginAs($this->patron, $this->shop);
+        $modifier = fn(float $affiche, float $prixAchat, int $prixVente) => $this->put(route('stocks.update', $stock->id), [
+            'nom' => 'Batterie', 'quantite' => 10, 'quantite_affichee' => 10,
+            'prixAchat' => $prixAchat, 'prix_achat_affiche' => $affiche, 'prixVente' => $prixVente,
+            'prix_revendeur' => '', 'prix_demi_gros' => '', 'prixGros' => '',
+        ]);
+
+        // Formulaire ouvert à 1 000 F, puis une livraison de 10 pièces à 2 000 F.
+        app(\App\Services\StockService::class)->reapprovisionner($stock, 10, 2000, $this->shop->id, null, null);
+
+        // Seul le prix de vente a été changé : le nouveau prix moyen reste, et le bénéfice en tient compte.
+        $modifier(1000, 1000, 3500)->assertSessionHas('success');
+        $stock->refresh();
+        $this->assertEquals([20, 1500, 3500, 2000], [$stock->quantite, $stock->prixAchat, $stock->prixVente, $stock->beneficeNetAttendu]);
+
+        // Prix d'achat corrigé à partir d'un chiffre dépassé : refusé, rien n'est enregistré.
+        $modifier(1000, 1200, 4000)->assertSessionHas('error', fn($message) => str_contains($message, "prix d'achat") && str_contains($message, '1 500 F'));
+        $stock->refresh();
+        $this->assertEquals([1500, 3500], [$stock->prixAchat, $stock->prixVente]);
+
+        // Corrigé à partir du bon chiffre : accepté.
+        $modifier(1500, 1200, 4000)->assertSessionHas('success');
+        $stock->refresh();
+        $this->assertEquals([1200, 2800], [$stock->prixAchat, $stock->beneficeNetAttendu]);
+
+        // Le formulaire envoie bien le prix d'achat affiché à l'ouverture.
+        $this->get(route('stocks.index'))->assertOk()->assertSee('name="prix_achat_affiche"', false);
     }
 }

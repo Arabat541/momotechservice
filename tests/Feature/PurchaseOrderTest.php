@@ -85,6 +85,22 @@ class PurchaseOrderTest extends TestCase
         $this->assertSame(12, $bon->lines->first()->quantite_commandee);
     }
 
+    public function test_le_formulaire_propose_tous_les_articles_de_la_boutique(): void
+    {
+        $article = fn(string $nom, int $quantite, int $seuil) => Stock::create([
+            'shopId' => $this->shop->id, 'nom' => $nom, 'categorie' => 'piece_detachee',
+            'quantite' => $quantite, 'seuil_alerte' => $seuil, 'prixAchat' => 500, 'prixVente' => 900,
+        ]);
+        $article('Antenne sans seuil', 3, 0);
+        $article('Écran bien fourni', 50, 5);
+
+        // Seule la batterie (1 en stock, seuil 5) est en alerte : elle passe devant, les autres suivent.
+        $this->get(route('purchase-orders.create'))->assertOk()
+            ->assertSee('<strong>1 article(s)</strong>', false)
+            ->assertSeeInOrder(['⚠ Batterie (stock: 1)', 'Antenne sans seuil (stock: 3)', 'Écran bien fourni (stock: 50)'])
+            ->assertDontSee('⚠ Écran bien fourni');
+    }
+
     public function test_creer_un_bon_sans_boutique_choisie_previent_avant_la_saisie(): void
     {
         $this->choisirBoutique(null);
