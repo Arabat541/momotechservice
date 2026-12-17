@@ -21,7 +21,7 @@ class WarrantyController extends Controller
         $query = Warranty::with(['client', 'sale'])->orderByDesc('date_expiration');
 
         if ($statut) {
-            $query->where('statut', $statut);
+            $query->auStatut($statut);
         }
 
         if ($search) {
@@ -98,7 +98,7 @@ class WarrantyController extends Controller
         $statut    = $request->query('statut');
         $warranties = Warranty::with(['client', 'sale'])
             ->when($shopId, fn($q) => $q->where('shopId', $shopId))
-            ->when($statut, fn($q) => $q->where('statut', $statut))
+            ->when($statut, fn($q) => $q->auStatut($statut))
             ->orderByDesc('date_expiration')
             ->get();
 

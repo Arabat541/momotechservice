@@ -40,11 +40,11 @@ tfoot td { padding:6px 8px; font-weight:700; border-top:2px solid #cbd5e1; backg
             <td style="font-weight:700;">{{ $w->designation }}</td>
             <td>{{ optional($w->client)->nom ?? '—' }}</td>
             <td>
-                @if($w->statut === 'active')
+                @if($w->isActive())
                 <span class="badge badge-green">Active</span>
                 @elseif($w->statut === 'utilisee')
                 <span class="badge badge-orange">Utilisée</span>
-                @elseif($w->statut === 'expiree')
+                @elseif($w->statut_actuel === 'expiree')
                 <span class="badge badge-red">Expirée</span>
                 @else
                 <span class="badge badge-gray">{{ $w->statut }}</span>

@@ -46,12 +46,8 @@
                     <td class="px-6 py-4 font-medium text-gray-900 text-sm">{{ $warranty->designation }}</td>
                     <td class="px-6 py-4 text-sm text-gray-600">{{ optional($warranty->client)->nom ?? '—' }}</td>
                     <td class="px-6 py-4">
-                        @if($warranty->statut === 'active')
-                            @if($warranty->isActive())
-                                <span class="px-2 py-1 text-xs font-medium rounded-full bg-green-100 text-green-700">Active</span>
-                            @else
-                                <span class="px-2 py-1 text-xs font-medium rounded-full bg-red-100 text-red-700">Expirée</span>
-                            @endif
+                        @if($warranty->isActive())
+                            <span class="px-2 py-1 text-xs font-medium rounded-full bg-green-100 text-green-700">Active</span>
                         @elseif($warranty->statut === 'utilisee')
                             <span class="px-2 py-1 text-xs font-medium rounded-full bg-gray-100 text-gray-600">Utilisée</span>
                         @else
@@ -59,10 +55,10 @@
                         @endif
                     </td>
                     <td class="px-6 py-4 text-sm text-gray-600">{{ \Carbon\Carbon::parse($warranty->date_debut)->format('d/m/Y') }}</td>
-                    <td class="px-6 py-4 text-sm {{ \Carbon\Carbon::parse($warranty->date_expiration)->isPast() && $warranty->statut === 'active' ? 'text-red-600 font-medium' : 'text-gray-600' }}">
+                    <td class="px-6 py-4 text-sm {{ $warranty->statut_actuel === 'expiree' ? 'text-red-600 font-medium' : 'text-gray-600' }}">
                         {{ \Carbon\Carbon::parse($warranty->date_expiration)->format('d/m/Y') }}
-                        @if($warranty->statut === 'active' && !\Carbon\Carbon::parse($warranty->date_expiration)->isPast())
-                        <span class="text-xs text-gray-400 ml-1">({{ \Carbon\Carbon::parse($warranty->date_expiration)->diffForHumans() }})</span>
+                        @if($warranty->isActive())
+                        <span class="text-xs text-gray-400 ml-1">({{ $warranty->joursRestants() ? "encore {$warranty->joursRestants()} j" : 'dernier jour' }})</span>
                         @endif
                     </td>
                     <td class="px-6 py-4 text-right">

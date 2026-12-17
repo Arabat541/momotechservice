@@ -42,12 +42,4 @@ class WarrantyService
         $warranty->update(['statut' => 'utilisee', 'notes' => $notes]);
         return $warranty->fresh();
     }
-
-    public function expirerAnciennes(): int
-    {
-        return Warranty::withoutGlobalScopes()
-            ->where('statut', 'active')
-            ->where('date_expiration', '<', now()->toDateString())
-            ->update(['statut' => 'expiree']);
-    }
 }

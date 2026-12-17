@@ -55,7 +55,7 @@
             </div>
             <div>
                 <div class="text-xs text-gray-500 uppercase tracking-wide mb-1">Expiration</div>
-                <div class="font-semibold {{ \Carbon\Carbon::parse($warranty->date_expiration)->isPast() ? 'text-red-600' : 'text-gray-900' }}">
+                <div class="font-semibold {{ $warranty->statut_actuel === 'expiree' ? 'text-red-600' : 'text-gray-900' }}">
                     {{ \Carbon\Carbon::parse($warranty->date_expiration)->format('d/m/Y') }}
                 </div>
             </div>

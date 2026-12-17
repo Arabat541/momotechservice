@@ -174,6 +174,62 @@ class Phase5FinalTest extends TestCase
         $this->assertEquals('utilisee', $warranty->statut);
     }
 
+    /** Le statut suit la date d'expiration ; le dernier jour est encore couvert. */
+    public function test_une_garantie_expiree_est_affichee_et_filtree_comme_expiree(): void
+    {
+        $this->app->bind('dompdf.wrapper', fn() => new class {
+            private string $html = '';
+            public function loadView($vue, $donnees = []) { $this->html = view($vue, $donnees)->render(); return $this; }
+            public function setPaper(...$x) { return $this; }
+            public function download(...$x) { return response($this->html); }
+        });
+        $stock = Stock::create([
+            'shopId' => $this->shop->id, 'nom' => 'Pièce', 'categorie' => 'piece_detachee',
+            'quantite' => 5, 'prixAchat' => 2000, 'prixVente' => 3500,
+        ]);
+        $sale = Sale::create([
+            'nom' => 'Pièce', 'quantite' => 1, 'client' => 'Client', 'prixVente' => 3500, 'total' => 3500,
+            'stockId' => $stock->id, 'shopId' => $this->shop->id, 'mode_paiement' => 'comptant', 'montant_paye' => 3500,
+        ]);
+        $attendus  = ['Hier' => 'Expirée', 'Aujourdhui' => 'Active', 'Demain' => 'Active', 'Servie' => 'Utilisée', 'Classée' => 'Expirée'];
+        $garanties = [];
+        foreach (['Hier' => [-1, 'active'], 'Aujourdhui' => [0, 'active'], 'Demain' => [1, 'active'], 'Servie' => [-1, 'utilisee'], 'Classée' => [-1, 'expiree']] as $nom => [$jours, $statut]) {
+            $garanties[$nom] = Warranty::create([
+                'sale_id' => $sale->id, 'shopId' => $this->shop->id, 'designation' => $nom, 'duree_jours' => 30,
+                'date_debut' => now()->addDays($jours - 30), 'date_expiration' => now()->addDays($jours),
+                'statut' => $statut, 'created_by' => $this->caissiere->id,
+            ]);
+        }
+        $this->loginAs($this->caissiere);
+        // Statut affiché sur la ligne de chaque garantie.
+        $lignes = function (string $page, array $filtre = []) use ($attendus) {
+            $html = $this->get(route($page, $filtre))->assertOk()->getContent();
+            preg_match_all('#<tr.*?</tr>#s', $html, $tr);
+            $trouves = [];
+            foreach ($tr[0] as $ligne) {
+                foreach (array_keys($attendus) as $nom) {
+                    if (preg_match("#>$nom</td>#", $ligne) && preg_match('#(Active|Utilisée|Expirée)</span>#', $ligne, $m)) {
+                        $trouves[$nom] = $m[1];
+                    }
+                }
+            }
+
+            return $trouves;
+        };
+
+        foreach (['warranties.index', 'garanties.export.pdf'] as $page) {
+            $this->assertEquals($attendus, $lignes($page), $page);
+            foreach (['active' => 'Active', 'expiree' => 'Expirée', 'utilisee' => 'Utilisée'] as $filtre => $statut) {
+                $this->assertEquals(array_filter($attendus, fn($s) => $s === $statut), $lignes($page, ['statut' => $filtre]), "$page $filtre");
+            }
+        }
+        $this->get(route('warranties.index'))->assertSee('(dernier jour)')->assertSee('(encore 1 j)');
+
+        $utiliser = fn($nom) => $this->post(route('warranties.utiliser', $garanties[$nom]->id), ['notes' => 'Défaut']);
+        $utiliser('Hier')->assertSessionHas('error');
+        $utiliser('Aujourdhui')->assertSessionHas('success');
+    }
+
     // ── Config SMS ───────────────────────────────────────────────────────────
 
     public function test_patron_peut_configurer_sms(): void
