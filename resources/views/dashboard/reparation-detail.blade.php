@@ -172,19 +172,23 @@
             {{-- Pièces de rechange --}}
             <div>
                 <label class="text-sm font-medium text-gray-600 block mb-1">Pièces de rechange</label>
-                @foreach(range(0, 4) as $i)
+                @foreach(range(0, max(5, count($piecesPosees)) - 1) as $i)
+                @php $posee = $piecesPosees[$i] ?? null; @endphp
                 <div class="flex gap-2 mb-2">
                     <select name="piece_stock_id[{{ $i }}]" class="flex-1 text-sm border border-gray-300 rounded-md px-3 py-2">
                         <option value="">— Sélectionner une pièce —</option>
+                        @if($posee && !$stocks->contains('id', $posee['stockId']))
+                            <option value="{{ $posee['stockId'] }}" selected>{{ $posee['nom'] }} (article supprimé du stock)</option>
+                        @endif
                         @foreach($stocks as $s)
                             <option value="{{ $s->id }}"
-                                @if(isset($repair->pieces_rechange_utilisees[$i]) && $repair->pieces_rechange_utilisees[$i]['stockId'] === $s->id) selected @endif>
+                                @if($posee && $posee['stockId'] === $s->id) selected @endif>
                                 {{ $s->nom }} ({{ $s->quantite }} dispo)
                             </option>
                         @endforeach
                     </select>
                     <input type="number" name="piece_quantite[{{ $i }}]" min="1" placeholder="Qté"
-                           value="{{ $repair->pieces_rechange_utilisees[$i]['quantiteUtilisee'] ?? '' }}"
+                           value="{{ $posee['quantiteUtilisee'] ?? '' }}"
                            class="w-20 text-sm border border-gray-300 rounded-md px-3 py-2 no-spinner">
                 </div>
                 @endforeach

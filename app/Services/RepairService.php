@@ -8,6 +8,7 @@ use App\Models\RepairPayment;
 use App\Models\Stock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class RepairService
 {
@@ -132,8 +133,15 @@ class RepairService
         return $pannes;
     }
 
-    public function buildPieces(array $pieceIds, array $pieceQtes, ?string $shopId): array
+    /**
+     * Sort les pièces du stock. À appeler dans une transaction : une erreur annule tout.
+     *
+     * @param array $anciennes Pièces déjà posées, gardées telles quelles si leur article a été supprimé du stock.
+     * @throws ValidationException Si le stock ne suffit pas.
+     */
+    public function buildPieces(array $pieceIds, array $pieceQtes, ?string $shopId, array $anciennes = []): array
     {
+        $anciennes = array_column($anciennes, null, 'stockId');
         $pieces = [];
         foreach ($pieceIds as $i => $stockId) {
             if (!$stockId) continue;
@@ -144,16 +152,28 @@ class RepairService
                 ->when($shopId, fn($q) => $q->where('shopId', $shopId))
                 ->first();
 
-            if ($stock && $stock->quantite >= $qte) {
-                $stock->decrement('quantite', $qte);
-                $pieces[] = [
-                    'stockId' => $stockId,
-                    'nom' => $stock->nom,
-                    'quantiteUtilisee' => $qte,
-                    'prixVente' => $stock->prixVente,
-                    'prixAchat' => $stock->prixAchat,
-                ];
+            $ancienne = $anciennes[$stockId] ?? null;
+            if (!$stock && $ancienne && $qte <= $ancienne['quantiteUtilisee']) {
+                $pieces[] = ['quantiteUtilisee' => $qte] + $ancienne;
+                continue;
             }
+
+            if (!$stock || $stock->quantite < $qte) {
+                $nom   = $stock->nom ?? $ancienne['nom'] ?? 'pièce inconnue';
+                $dispo = $stock->quantite ?? $ancienne['quantiteUtilisee'] ?? 0;
+                throw ValidationException::withMessages([
+                    'piece_stock_id' => "Stock insuffisant pour « {$nom} » : {$qte} demandé(s), {$dispo} disponible(s).",
+                ]);
+            }
+
+            $stock->decrement('quantite', $qte);
+            $pieces[] = [
+                'stockId' => $stockId,
+                'nom' => $stock->nom,
+                'quantiteUtilisee' => $qte,
+                'prixVente' => $stock->prixVente,
+                'prixAchat' => $stock->prixAchat,
+            ];
         }
         return $pieces;
     }

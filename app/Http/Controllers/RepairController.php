@@ -208,7 +208,7 @@ class RepairController extends Controller
             'panne_montant'            => 'nullable|array|max:20',
             'panne_montant.*'          => 'nullable|numeric|min:0|max:99999999',
             'piece_stock_id'           => 'nullable|array|max:20',
-            'piece_stock_id.*'         => 'nullable|exists:stocks,id',
+            'piece_stock_id.*'         => 'nullable|string|max:30', // existence vérifiée par buildPieces()
             'piece_quantite'           => 'nullable|array|max:20',
             'piece_quantite.*'         => 'nullable|integer|min:1|max:9999',
             'notes_technicien'         => 'nullable|string|max:1000',
@@ -256,7 +256,8 @@ class RepairController extends Controller
                 $pieces = $this->repairService->buildPieces(
                     $validated['piece_stock_id'] ?? [],
                     $validated['piece_quantite'] ?? [],
-                    $shopId
+                    $shopId,
+                    $repair->pieces_rechange_utilisees ?? []
                 );
                 $totals = $this->repairService->computeTotals($pannes, $pieces, $repair->montant_paye);
 
@@ -316,9 +317,12 @@ class RepairController extends Controller
         $repair = Repair::when($shopId, fn($q) => $q->where('shopId', $shopId))
             ->with('photos')
             ->findOrFail($id);
+        $piecesPosees = is_array($repair->pieces_rechange_utilisees) ? $repair->pieces_rechange_utilisees : [];
         $stocks = Stock::withoutGlobalScopes()
             ->when($repair->shopId, fn($q) => $q->where('shopId', $repair->shopId))
-            ->where('quantite', '>', 0)
+            // Les pièces déjà posées restent proposées même à zéro, sinon le formulaire les retirerait.
+            ->where(fn($q) => $q->where('quantite', '>', 0)
+                ->orWhereIn('id', array_column($piecesPosees, 'stockId')))
             ->orderBy('nom')
             ->get();
 
@@ -328,7 +332,7 @@ class RepairController extends Controller
         $diagStatuts = ['En cours', 'En attente de pièces', 'Terminé', 'Prêt pour retrait', 'Irréparable'];
 
         return view('dashboard.reparation-detail', compact(
-            'repair', 'stocks', 'allStatuts', 'diagStatuts', 'repairSvc', 'userRole'
+            'repair', 'stocks', 'piecesPosees', 'allStatuts', 'diagStatuts', 'repairSvc', 'userRole'
         ));
     }
 

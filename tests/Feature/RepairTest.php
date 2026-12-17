@@ -370,4 +370,106 @@ class RepairTest extends TestCase
 
         $this->assertSame(3, $stock->fresh()->quantite);
     }
+
+    // ── Pièces de rechange ──────────────────────────────────────────────────
+
+    /** Ouvre la fiche et renvoie le formulaire de diagnostic tel quel, comme le ferait le navigateur. */
+    private function renvoyerDiagnostic(Repair $repair, array $modifs = [])
+    {
+        $html = $this->get(route('reparations.show', $repair->id))->assertOk()->getContent();
+        $dom  = new \DOMDocument();
+        @$dom->loadHTML('<?xml encoding="UTF-8">' . $html);
+        $xpath  = new \DOMXPath($dom);
+        $champs = ['piece_stock_id' => [], 'piece_quantite' => []];
+        foreach ($xpath->query('//select[starts-with(@name, "piece_stock_id")]') as $i => $select) {
+            $champs['piece_stock_id'][$i] = $xpath->query('.//option[@selected]', $select)->item(0)?->getAttribute('value') ?? '';
+        }
+        foreach ($xpath->query('//input[starts-with(@name, "piece_quantite")]') as $i => $input) {
+            $champs['piece_quantite'][$i] = $input->getAttribute('value');
+        }
+
+        return $this->put(route('reparations.diagnostic', $repair->id), array_replace_recursive($champs, $modifs));
+    }
+
+    public function test_enregistrer_le_diagnostic_garde_la_derniere_piece_en_stock(): void
+    {
+        $this->ouvrirCaisse();
+        $stock  = $this->creerStock();
+        $repair = $this->creerReparation($stock);
+        $stock->update(['quantite' => 0]);
+
+        $this->renvoyerDiagnostic($repair, ['statut_reparation' => 'Terminé'])->assertSessionHas('success');
+
+        $repair->refresh();
+        $this->assertSame('Terminé', $repair->statut_reparation);
+        $this->assertEquals(14000, $repair->total_reparation);
+        $this->assertSame(2, $repair->pieces_rechange_utilisees[0]['quantiteUtilisee']);
+        $this->assertSame(0, $stock->fresh()->quantite);
+    }
+
+    public function test_enregistrer_le_diagnostic_garde_une_piece_dont_l_article_est_supprime(): void
+    {
+        $this->ouvrirCaisse();
+        $stock  = $this->creerStock();
+        $repair = $this->creerReparation($stock);
+        $stock->delete();
+
+        $this->renvoyerDiagnostic($repair)->assertSessionHas('success');
+        $this->assertEquals(14000, $repair->fresh()->total_reparation);
+
+        // Impossible d'en ajouter : l'article n'existe plus.
+        $this->renvoyerDiagnostic($repair, ['piece_quantite' => [3]])->assertSessionHasErrors('piece_stock_id');
+        $this->assertEquals(14000, $repair->fresh()->total_reparation);
+    }
+
+    public function test_enregistrer_le_diagnostic_garde_plus_de_cinq_pieces(): void
+    {
+        $this->ouvrirCaisse();
+        $this->loginAs($this->caissiere, $this->shop);
+        $ids = collect(range(1, 7))->map(fn () => $this->creerStock()->id)->all();
+        $this->post(route('reparations.store'), [
+            'type_reparation' => 'place', 'client_nom' => 'Client', 'client_telephone' => '0700000001',
+            'appareil_marque_modele' => 'Samsung A50', 'piece_stock_id' => $ids, 'piece_quantite' => array_fill(0, 7, 1),
+        ])->assertSessionHas('success');
+        $repair = Repair::where('shopId', $this->shop->id)->firstOrFail();
+
+        $this->renvoyerDiagnostic($repair)->assertSessionHas('success');
+
+        $this->assertCount(7, $repair->fresh()->pieces_rechange_utilisees);
+        $this->assertEquals(49000, $repair->fresh()->total_reparation);
+    }
+
+    public function test_diagnostic_refuse_si_le_stock_ne_suffit_pas(): void
+    {
+        $this->ouvrirCaisse();
+        $stock  = $this->creerStock();
+        $repair = $this->creerReparation($stock);
+
+        // 3 en stock + 2 déjà réservés : 6 est trop, 5 passe.
+        $this->renvoyerDiagnostic($repair, ['piece_quantite' => [6], 'statut_reparation' => 'Terminé'])
+            ->assertSessionHasErrors(['piece_stock_id' => 'Stock insuffisant pour « Écran » : 6 demandé(s), 5 disponible(s).']);
+        $this->assertSame('En cours', $repair->fresh()->statut_reparation);
+        $this->assertEquals(14000, $repair->fresh()->total_reparation);
+        $this->assertSame(3, $stock->fresh()->quantite);
+
+        $this->renvoyerDiagnostic($repair, ['piece_quantite' => [5]])->assertSessionHas('success');
+        $this->assertSame(0, $stock->fresh()->quantite);
+    }
+
+    public function test_creation_refusee_avec_un_message_si_le_stock_ne_suffit_pas(): void
+    {
+        $this->ouvrirCaisse();
+        $stock = $this->creerStock();
+        $this->loginAs($this->caissiere, $this->shop);
+
+        // Le formulaire envoie la demande en JavaScript et affiche « message ».
+        $this->postJson(route('reparations.store'), [
+            'type_reparation' => 'place', 'client_nom' => 'Client', 'client_telephone' => '0700000001',
+            'appareil_marque_modele' => 'Samsung A50', 'piece_stock_id' => [$stock->id], 'piece_quantite' => [6],
+            'lignes' => [['moyen' => 'especes', 'montant' => 4000]],
+        ])->assertStatus(422)->assertJson(['message' => 'Stock insuffisant pour « Écran » : 6 demandé(s), 5 disponible(s).']);
+
+        $this->assertSame(0, Repair::where('shopId', $this->shop->id)->count());
+        $this->assertSame(5, $stock->fresh()->quantite);
+    }
 }
