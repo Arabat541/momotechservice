@@ -14,6 +14,7 @@ class SyncInvoicesFromRepairs extends Command
     {
         $invoices = Invoice::withoutGlobalScopes()
             ->whereNotNull('repair_id')
+            ->where('statut', '!=', 'annulee')
             ->with('repair')
             ->get();
 

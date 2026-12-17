@@ -3,9 +3,14 @@
 namespace Tests\Feature;
 
 use App\Models\CashSession;
+use App\Models\Invoice;
 use App\Models\Repair;
+use App\Models\RepairPayment;
 use App\Models\Shop;
+use App\Models\Stock;
 use App\Models\User;
+use App\Services\CashSessionService;
+use App\Services\RepairService;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
@@ -191,5 +196,178 @@ class RepairTest extends TestCase
         ]);
 
         $response->assertRedirect('/connexion');
+    }
+
+    // ── Annulation et suppression ───────────────────────────────────────────
+
+    private function ouvrirCaisse(int $ilYaJours = 0): CashSession
+    {
+        return CashSession::create([
+            'shopId' => $this->shop->id, 'userId' => $this->caissiere->id,
+            'date' => now()->subDays($ilYaJours)->toDateString(), 'montant_ouverture' => 10000, 'statut' => 'ouverte',
+        ]);
+    }
+
+    private function creerStock(): Stock
+    {
+        return Stock::create([
+            'shopId' => $this->shop->id, 'nom' => 'Écran', 'categorie' => 'piece_detachee',
+            'quantite' => 5, 'prixAchat' => 5000, 'prixVente' => 7000,
+        ]);
+    }
+
+    /** Réparation à 14 000 F (2 écrans), enregistrée par le formulaire comme le fait la caissière. */
+    private function creerReparation(Stock $stock, array $lignes = []): Repair
+    {
+        $this->loginAs($this->caissiere, $this->shop);
+        $this->post(route('reparations.store'), [
+            'type_reparation' => 'place', 'client_nom' => 'Client', 'client_telephone' => '0700000001',
+            'appareil_marque_modele' => 'Samsung A50', 'piece_stock_id' => [$stock->id], 'piece_quantite' => [2],
+            'lignes' => $lignes,
+        ])->assertSessionHas('success');
+        $this->assertSame(3, $stock->fresh()->quantite);
+
+        return Repair::where('shopId', $this->shop->id)->firstOrFail();
+    }
+
+    private function annuler(Repair $repair)
+    {
+        return $this->put(route('reparations.update', $repair->id), ['statut_reparation' => 'Annulé']);
+    }
+
+    public function test_annuler_une_reparation_remet_les_pieces_et_rend_l_acompte(): void
+    {
+        $hier   = $this->ouvrirCaisse(ilYaJours: 1);
+        $stock  = $this->creerStock();
+        $repair = $this->creerReparation($stock, [['moyen' => 'especes', 'montant' => 4000]]);
+        app(CashSessionService::class)->fermer($hier, 14000);
+
+        // Caisse fermée : rien ne change.
+        $this->annuler($repair)->assertSessionHas('error');
+        $this->assertSame('En cours', $repair->fresh()->statut_reparation);
+        $this->assertSame(3, $stock->fresh()->quantite);
+
+        $caisse = $this->ouvrirCaisse();
+        $this->annuler($repair)->assertSessionHas('success');
+
+        $this->assertStringContainsString('À rendre au client : 4 000 F', session('success'));
+        $this->assertSame(5, $stock->fresh()->quantite);
+        $repair->refresh();
+        $this->assertSame('Annulé', $repair->statut_reparation);
+        $this->assertEquals(0, $repair->montant_paye);
+        $this->assertEquals(0, $repair->reste_a_payer);
+        $this->assertSame('annulee', Invoice::where('repair_id', $repair->id)->value('statut'));
+        $this->assertEquals(0, app(CashSessionService::class)->fermer($caisse, 6000)->ecart);
+        $this->assertEquals(14000, $hier->fresh()->montant_fermeture_attendu);
+    }
+
+    public function test_annuler_une_reparation_payee_dans_la_meme_caisse_l_equilibre(): void
+    {
+        $caisse = $this->ouvrirCaisse();
+        $repair = $this->creerReparation($this->creerStock(), [['moyen' => 'especes', 'montant' => 4000]]);
+
+        $this->annuler($repair)->assertSessionHas('success');
+
+        $this->assertEquals(0, app(CashSessionService::class)->fermer($caisse, 10000)->ecart);
+    }
+
+    public function test_annuler_une_reparation_payee_par_cheque_ne_sort_rien_de_la_caisse(): void
+    {
+        $caisse = $this->ouvrirCaisse();
+        $repair = $this->creerReparation($this->creerStock(), [
+            ['moyen' => 'cheque', 'montant' => 3000], ['moyen' => 'especes', 'montant' => 1000],
+        ]);
+
+        $this->annuler($repair)->assertSessionHas('success');
+
+        $this->assertStringContainsString('À rendre au client : 1 000 F', session('success'));
+        $this->assertStringContainsString('3 000 F par chèque ou virement', session('success'));
+        $this->assertEquals(1000, $caisse->refunds()->sum('montant'));
+        $this->assertEquals(0, app(CashSessionService::class)->fermer($caisse, 10000)->ecart);
+    }
+
+    public function test_annuler_une_reparation_sans_paiement_marche_caisse_fermee(): void
+    {
+        $caisse = $this->ouvrirCaisse();
+        $stock  = $this->creerStock();
+        $repair = $this->creerReparation($stock);
+        app(CashSessionService::class)->fermer($caisse, 10000);
+
+        $this->annuler($repair)->assertSessionHas('success');
+
+        $this->assertSame('Annulé', $repair->fresh()->statut_reparation);
+        $this->assertSame(5, $stock->fresh()->quantite);
+    }
+
+    public function test_une_double_annulation_ne_compte_qu_une_fois(): void
+    {
+        $caisse = $this->ouvrirCaisse();
+        $stock  = $this->creerStock();
+        $repair = $this->creerReparation($stock, [['moyen' => 'especes', 'montant' => 4000]]);
+        $copie  = Repair::findOrFail($repair->id); // double-clic : chaque requête a lu « En cours »
+
+        app(RepairService::class)->annuler($repair, $this->caissiere->id, $caisse);
+        try {
+            app(RepairService::class)->annuler($copie, $this->caissiere->id, $caisse);
+            $this->fail('La deuxième annulation doit être refusée.');
+        } catch (\DomainException) {
+        }
+
+        $this->assertSame(5, $stock->fresh()->quantite);
+        $this->assertEquals(4000, $caisse->refunds()->sum('montant'));
+    }
+
+    public function test_une_reparation_ne_peut_pas_etre_creee_deja_annulee(): void
+    {
+        $this->ouvrirCaisse();
+        $this->loginAs($this->caissiere, $this->shop);
+
+        $this->post(route('reparations.store'), [
+            'type_reparation' => 'place', 'client_nom' => 'Client', 'client_telephone' => '0700000001',
+            'appareil_marque_modele' => 'Samsung A50', 'statut_reparation' => 'Annulé',
+        ])->assertSessionHasErrors('statut_reparation');
+    }
+
+    public function test_supprimer_une_reparation_payee_est_refuse(): void
+    {
+        $caisse = $this->ouvrirCaisse();
+        $stock  = $this->creerStock();
+        $repair = $this->creerReparation($stock, [['moyen' => 'especes', 'montant' => 4000]]);
+
+        $this->delete(route('reparations.destroy', $repair->id))->assertSessionHas('error');
+        $this->assertNotNull($repair->fresh());
+
+        // Même une fois annulée : ses paiements expliquent la caisse.
+        $this->annuler($repair)->assertSessionHas('success');
+        $this->delete(route('reparations.destroy', $repair->id))->assertSessionHas('error');
+
+        $this->assertEquals(4000, RepairPayment::where('repair_id', $repair->id)->sum('montant'));
+        $this->assertEquals(0, app(CashSessionService::class)->fermer($caisse, 10000)->ecart);
+    }
+
+    public function test_supprimer_une_reparation_sans_paiement_remet_les_pieces_en_stock(): void
+    {
+        $this->ouvrirCaisse();
+        $stock   = $this->creerStock();
+        $repair  = $this->creerReparation($stock);
+        $facture = Invoice::where('repair_id', $repair->id)->firstOrFail();
+
+        $this->delete(route('reparations.destroy', $repair->id))->assertSessionHas('success');
+
+        $this->assertNull(Repair::find($repair->id));
+        $this->assertSame(5, $stock->fresh()->quantite);
+        $this->assertSame('annulee', $facture->fresh()->statut);
+    }
+
+    public function test_supprimer_une_reparation_livree_ne_remet_pas_les_pieces_en_stock(): void
+    {
+        $this->ouvrirCaisse();
+        $stock  = $this->creerStock();
+        $repair = $this->creerReparation($stock);
+        $repair->update(['statut_reparation' => 'Livré']);
+
+        $this->delete(route('reparations.destroy', $repair->id))->assertSessionHas('success');
+
+        $this->assertSame(3, $stock->fresh()->quantite);
     }
 }

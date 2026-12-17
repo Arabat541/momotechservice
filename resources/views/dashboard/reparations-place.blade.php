@@ -91,7 +91,6 @@
                 <select name="statut_reparation" class="w-full text-sm py-1.5 border-gray-300 rounded-md px-3 border">
                     <option value="En cours">En cours</option>
                     <option value="Terminé">Terminé</option>
-                    <option value="Annulé">Annulé</option>
                 </select>
             </div>
 

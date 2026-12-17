@@ -86,7 +86,7 @@
                         <form action="{{ route('reparations.update', $repair->id) }}" method="POST" class="inline">
                             @csrf
                             @method('PUT')
-                            <select name="statut_reparation" onchange="this.form.submit()"
+                            <select name="statut_reparation" onchange="if (this.value !== 'Annulé' || confirm('Annuler cette réparation ? Les pièces reviennent en stock et l\'argent encaissé est à rendre au client.')) this.form.submit(); else this.form.reset()"
                                     class="text-xs py-1 px-2 rounded-md border {{ $repairSvc->badgeClasses($repair->statut_reparation) }}">
                                 @foreach($allStatuts as $s)
                                     <option value="{{ $s }}" {{ $repair->statut_reparation === $s ? 'selected' : '' }}>{{ $s }}</option>

@@ -106,7 +106,7 @@ class RepairController extends Controller
             'piece_quantite.*'       => 'nullable|integer|min:1|max:9999',
             'montant_paye'           => 'nullable|numeric|min:0|max:99999999',
             'mode_paiement'          => 'nullable|in:especes,orange_money,moov_money,wave,mtn_money,cheque,virement',
-            'statut_reparation'      => 'nullable|in:En attente,En attente de paiement,En cours,En attente de pièces,Terminé,Prêt pour retrait,Irréparable,Livré,Annulé',
+            'statut_reparation'      => 'nullable|in:En attente,En attente de paiement,En cours,En attente de pièces,Terminé,Prêt pour retrait,Irréparable,Livré',
             'date_rendez_vous'       => 'nullable|date',
             'numeroReparation'       => 'nullable|string|max:30',
             'lignes'                 => 'nullable|array|max:10',
@@ -383,15 +383,44 @@ class RepairController extends Controller
             $data = array_merge($data, $this->repairService->autoDateFields($data['statut_reparation']));
         }
 
+        $message = 'Réparation mise à jour.';
+
+        if (($data['statut_reparation'] ?? null) === 'Annulé' && $repair->statut_reparation !== 'Annulé') {
+            try {
+                $rendu = $this->repairService->annuler(
+                    $repair,
+                    $request->attributes->get('user')->id,
+                    $this->cashSessionService->sessionOuverte($repair->shopId),
+                );
+            } catch (\DomainException $e) {
+                return back()->with('error', $e->getMessage());
+            }
+
+            $message = 'Réparation annulée, pièces remises en stock.';
+            if ($rendu['caisse'] > 0) {
+                $message .= ' À rendre au client : ' . number_format($rendu['caisse'], 0, ',', ' ') . ' F.';
+            }
+            if ($rendu['hors_caisse'] > 0) {
+                $message .= ' À rendre hors caisse : ' . number_format($rendu['hors_caisse'], 0, ',', ' ') . ' F par chèque ou virement.';
+            }
+            $repair->refresh();
+        }
+
         $repair->update($data);
 
-        return back()->with('success', 'Réparation mise à jour.');
+        return back()->with('success', $message);
     }
 
     public function destroy(Request $request, string $id)
     {
         $shopId = $request->attributes->get('shopId');
-        Repair::when($shopId, fn($q) => $q->where('shopId', $shopId))->findOrFail($id)->delete();
+        $repair = Repair::when($shopId, fn($q) => $q->where('shopId', $shopId))->findOrFail($id);
+
+        try {
+            $this->repairService->supprimer($repair);
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
         return redirect()->route('reparations.liste')->with('success', 'Réparation supprimée.');
     }

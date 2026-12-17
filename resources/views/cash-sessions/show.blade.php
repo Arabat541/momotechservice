@@ -180,7 +180,7 @@
                     <td class="px-6 py-3">
                         <span class="px-2 py-0.5 text-xs rounded-full
                             {{ $invoice->statut === 'soldee' ? 'bg-green-100 text-green-700' : ($invoice->statut === 'partielle' ? 'bg-yellow-100 text-yellow-700' : 'bg-gray-100 text-gray-600') }}">
-                            {{ ['soldee' => 'Soldée', 'partielle' => 'Partielle', 'en_attente' => 'En attente'][$invoice->statut] ?? $invoice->statut }}
+                            {{ ['soldee' => 'Soldée', 'partielle' => 'Partielle', 'en_attente' => 'En attente', 'annulee' => 'Annulée'][$invoice->statut] ?? $invoice->statut }}
                         </span>
                     </td>
                     <td class="px-6 py-3 text-right text-sm font-medium text-green-700">{{ number_format($invoice->montant_paye, 0, ',', ' ') }} F</td>

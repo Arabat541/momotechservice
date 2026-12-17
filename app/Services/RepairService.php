@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Models\CashSession;
 use App\Models\Repair;
+use App\Models\RepairPayment;
 use App\Models\Stock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -230,6 +232,77 @@ class RepairService
                 'client_id'               => $validated['client_id'] ?? null,
                 'cash_session_id'         => $validated['cash_session_id'] ?? null,
             ]);
+        });
+    }
+
+    /**
+     * Annule la réparation : pièces remises en stock, argent encaissé rendu au client.
+     *
+     * Les paiements restent en base, car ils expliquent la caisse du jour où ils ont été reçus.
+     *
+     * @param CashSession|null $caisse Caisse ouverte d'où sort l'argent rendu.
+     * @return array{caisse: float, hors_caisse: float} Sommes à rendre, de la caisse et par chèque ou virement.
+     * @throws \DomainException Réparation déjà annulée ou livrée, ou argent à rendre alors que la caisse est fermée.
+     */
+    public function annuler(Repair $repair, string $userId, ?CashSession $caisse): array
+    {
+        return DB::transaction(function () use ($repair, $userId, $caisse) {
+            // Relue avec verrou : un double-clic ne doit pas tout rendre deux fois.
+            $repair = Repair::withoutGlobalScopes()->lockForUpdate()->findOrFail($repair->id);
+
+            if (in_array($repair->statut_reparation, ['Annulé', 'Livré'])) {
+                throw new \DomainException("Cette réparation est déjà au statut « {$repair->statut_reparation} ».");
+            }
+
+            $horsCaisse = (float) $repair->repairPayments()->whereIn('moyen', RepairPayment::HORS_CAISSE)->sum('montant');
+            $aRendre    = max(0.0, $repair->montant_paye - $horsCaisse);
+
+            if ($aRendre > 0) {
+                if (!$caisse) {
+                    throw new \DomainException('La caisse doit être ouverte : ' . number_format($aRendre, 0, ',', ' ') . ' F sont à rendre au client.');
+                }
+
+                $caisse->refunds()->create([
+                    'montant'    => $aRendre,
+                    'motif'      => "Annulation réparation {$repair->numeroReparation}",
+                    'created_by' => $userId,
+                ]);
+            }
+
+            $this->restorePiecesStock($repair->pieces_rechange_utilisees ?? [], $repair->shopId);
+
+            $repair->update([
+                'statut_reparation'         => 'Annulé',
+                'pieces_rechange_utilisees' => [],
+                'montant_paye'              => 0,
+                'reste_a_payer'             => 0,
+                'etat_paiement'             => 'Non soldé',
+            ]);
+            $repair->invoice?->update(['statut' => 'annulee', 'reste_a_payer' => 0]);
+
+            return ['caisse' => $aRendre, 'hors_caisse' => $horsCaisse];
+        });
+    }
+
+    /**
+     * @throws \DomainException Si de l'argent a été encaissé : supprimer effacerait sa trace en caisse.
+     */
+    public function supprimer(Repair $repair): void
+    {
+        DB::transaction(function () use ($repair) {
+            $repair = Repair::withoutGlobalScopes()->lockForUpdate()->findOrFail($repair->id);
+
+            if ($repair->montant_paye > 0 || $repair->repairPayments()->exists()) {
+                throw new \DomainException('Suppression impossible : de l\'argent a été encaissé sur cette réparation. Utilisez le statut « Annulé ».');
+            }
+
+            // Livrée : les pièces sont parties avec l'appareil du client.
+            if ($repair->statut_reparation !== 'Livré') {
+                $this->restorePiecesStock($repair->pieces_rechange_utilisees ?? [], $repair->shopId);
+            }
+
+            $repair->invoice?->update(['statut' => 'annulee', 'reste_a_payer' => 0]);
+            $repair->delete();
         });
     }
 

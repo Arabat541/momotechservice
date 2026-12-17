@@ -104,7 +104,6 @@
                     <option value="En attente" selected>En attente</option>
                     <option value="En cours">En cours</option>
                     <option value="Terminé">Terminé</option>
-                    <option value="Annulé">Annulé</option>
                 </select>
             </div>
 
