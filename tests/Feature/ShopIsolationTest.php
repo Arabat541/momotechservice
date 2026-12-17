@@ -7,7 +7,6 @@ use App\Models\Client;
 use App\Models\CreditTransaction;
 use App\Models\DeviceModel;
 use App\Models\InventorySession;
-use App\Models\Invoice;
 use App\Models\Notification;
 use App\Models\PendingSale;
 use App\Models\PurchaseInvoice;
@@ -163,11 +162,6 @@ class ShopIsolationTest extends TestCase
             'fournisseur' => $fournisseur, 'inventaire' => $inventaire,
             'achat'    => PurchaseInvoice::create($achat + ['numero' => "FF-$s", 'reste_a_payer' => $m, 'date_facture' => now()]),
             'commande' => PurchaseOrder::create($achat + ['numero' => "BC-$s", 'date_commande' => now()]),
-            'facture' => Invoice::create([
-                'numero_facture' => "FAC-$s", 'shopId' => $shop, 'repair_id' => $repair->id, 'client_id' => $client->id,
-                'cash_session_id' => $caisse->id, 'montant_estime' => $m, 'montant_final' => $m,
-                'reste_a_payer' => $m, 'created_by' => $qui,
-            ]),
             'sav' => SAV::create([
                 'shopId' => $shop, 'numeroSAV' => "SAV-$s", 'client_nom' => $s, 'client_telephone' => '0799999999',
                 'appareil_marque_modele' => $s, 'description_probleme' => $s, 'statut' => 'En attente',
@@ -215,7 +209,7 @@ class ShopIsolationTest extends TestCase
     {
         $parNom = [
             'article' => 'vente', 'sale' => 'vente', 'clients' => 'client', 'credits' => 'client', 'caisse' => 'caisse',
-            'invoices' => 'facture', 'warranties' => 'garantie', 'notifications' => 'notification', 'sav' => 'sav',
+            'warranties' => 'garantie', 'notifications' => 'notification', 'sav' => 'sav',
             'transfers' => 'transfert', 'pending-sales' => 'attente', 'reparations' => 'reparation',
             'repairs' => 'reparation', 'repair-photos' => 'reparation', 'qr' => 'reparation', 'relances' => 'reparation',
             'stocks' => 'stock', 'suppliers' => 'fournisseur', 'fournisseurs' => 'fournisseur', 'inventory' => 'inventaire',
@@ -279,12 +273,11 @@ class ShopIsolationTest extends TestCase
         foreach ($this->routes('caissiere', lecture: true, avecIdentifiant: true) as $route) {
             $nom = $route->getName();
             $this->connecter($this->caissiereVoisine, $this->voisine);
-            $attendu = str_starts_with($nom, 'invoices.') ? 302 : 200; // module factures désactivé
-            $this->assertSame($attendu, $this->get($this->adresse($route))->getStatusCode(), "$nom pour sa propre boutique");
+            $this->assertSame(200, $this->get($this->adresse($route))->getStatusCode(), "$nom pour sa propre boutique");
 
             $this->connecter($this->caissiere, $this->ici);
             $reponse = $this->get($this->adresse($route));
-            $this->assertContains($reponse->getStatusCode(), $attendu === 302 ? [302] : [403, 404], $nom);
+            $this->assertContains($reponse->getStatusCode(), [403, 404], $nom);
             $this->assertFalse($this->montreLeVoisin($reponse), "$nom montre l'autre boutique.");
         }
     }
@@ -355,7 +348,7 @@ class ShopIsolationTest extends TestCase
         $etat = [];
         foreach ([
             'clients', 'credit_transactions', 'repairs', 'repair_payments', 'repair_photos', 'stocks', 'Sale', 'savs',
-            'warranties', 'notifications', 'stock_transfers', 'pending_sales', 'pending_sale_lines', 'invoices',
+            'warranties', 'notifications', 'stock_transfers', 'pending_sales', 'pending_sale_lines',
             'cash_sessions', 'cash_refunds',
         ] as $table) {
             $etat[$table] = DB::table($table)

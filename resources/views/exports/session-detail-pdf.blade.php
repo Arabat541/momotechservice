@@ -91,36 +91,34 @@ $sessionDate = \Carbon\Carbon::parse($session->date)->format('d/m/Y');
 </table>
 @endif
 
-{{-- Table factures --}}
-<h3>Factures réparations ({{ $session->invoices->count() }})</h3>
+{{-- Paiements de réparations --}}
+@php $horsCaisse = $session->repairPayments->whereIn('moyen', \App\Models\RepairPayment::HORS_CAISSE)->sum('montant'); @endphp
+<h3>Paiements de réparations ({{ $session->repairPayments->count() }})</h3>
 <table>
     <thead>
         <tr>
-            <th>N° Facture</th>
             <th>Réparation</th>
-            <th>Statut</th>
-            <th class="right">Payé (F)</th>
-            <th class="right">Reste (F)</th>
+            <th>Client</th>
+            <th>Moyen</th>
+            <th class="right">Montant (F)</th>
         </tr>
     </thead>
     <tbody>
-        @forelse($session->invoices as $inv)
+        @forelse($session->repairPayments as $paiement)
         <tr>
-            <td style="font-weight:700;">{{ $inv->numero_facture }}</td>
-            <td>{{ optional($inv->repair)->numeroReparation ?? '—' }}</td>
-            <td>{{ ucfirst(str_replace('_', ' ', $inv->statut)) }}</td>
-            <td class="right" style="color:#16a34a;">{{ number_format($inv->montant_paye, 0, ',', ' ') }}</td>
-            <td class="right" style="color:{{ $inv->reste_a_payer > 0 ? '#dc2626' : '#94a3b8' }};">{{ number_format($inv->reste_a_payer, 0, ',', ' ') }}</td>
+            <td style="font-weight:700;">{{ $paiement->repair?->numeroReparation ?? '—' }}</td>
+            <td>{{ $paiement->repair?->client_nom ?? '—' }}</td>
+            <td>{{ \App\Models\RepairPayment::MOYENS[$paiement->moyen] ?? '—' }}</td>
+            <td class="right" style="font-weight:700;">{{ number_format($paiement->montant, 0, ',', ' ') }}</td>
         </tr>
         @empty
-        <tr><td colspan="5" style="text-align:center; color:#94a3b8; padding:10px;">Aucune facture.</td></tr>
+        <tr><td colspan="4" style="text-align:center; color:#94a3b8; padding:10px;">Aucun paiement.</td></tr>
         @endforelse
     </tbody>
     <tfoot>
         <tr>
-            <td colspan="3">TOTAL FACTURES</td>
-            <td class="right">{{ number_format($session->invoices->sum('montant_paye'), 0, ',', ' ') }}</td>
-            <td class="right">{{ number_format($session->invoices->sum('reste_a_payer'), 0, ',', ' ') }}</td>
+            <td colspan="3">TOTAL RÉPARATIONS @if($horsCaisse > 0)(dont {{ number_format($horsCaisse, 0, ',', ' ') }} F par chèque ou virement, hors caisse)@endif</td>
+            <td class="right">{{ number_format($session->repairPayments->sum('montant'), 0, ',', ' ') }}</td>
         </tr>
     </tfoot>
 </table>

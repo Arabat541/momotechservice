@@ -44,9 +44,9 @@ class CashSession extends BaseModel
         return $this->hasMany(Sale::class, 'cash_session_id');
     }
 
-    public function invoices()
+    public function repairPayments()
     {
-        return $this->hasMany(Invoice::class, 'cash_session_id');
+        return $this->hasMany(RepairPayment::class, 'cash_session_id');
     }
 
     public function refunds()

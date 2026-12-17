@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Client;
-use App\Models\Invoice;
 use App\Models\Repair;
 use App\Models\Stock;
 use App\Models\Supplier;
@@ -27,8 +26,7 @@ class SearchController extends Controller
             $this->searchReparations($esc),
             $this->searchClients($esc),
             $this->searchStocks($esc),
-            $role === 'patron' ? $this->searchFournisseurs($esc) : [],
-            $this->searchFactures($esc)
+            $role === 'patron' ? $this->searchFournisseurs($esc) : []
         );
 
         return response()->json(['results' => $results, 'total' => count($results)]);
@@ -110,28 +108,6 @@ class SearchController extends Controller
             'label'    => $s->nom,
             'sublabel' => $s->contact_nom ?? $s->telephone ?? '—',
             'url'      => route('suppliers.index') . '?search=' . urlencode($s->nom),
-        ])
-        ->values()
-        ->toArray();
-    }
-
-    private function searchFactures(string $esc): array
-    {
-        return Invoice::with(['client', 'repair'])
-        ->where(function ($q) use ($esc) {
-            $q->where('numero_facture', 'like', "%{$esc}%")
-              ->orWhereHas('client', fn($cq) => $cq->where('nom', 'like', "%{$esc}%"))
-              ->orWhereHas('repair', fn($rq) => $rq->whereHas('client', fn($cq) => $cq->where('nom', 'like', "%{$esc}%")));
-        })
-        ->orderByDesc('created_at')
-        ->limit(5)
-        ->get()
-        ->map(fn($i) => [
-            'type'     => 'facture',
-            'icon'     => 'file-invoice',
-            'label'    => $i->numero_facture,
-            'sublabel' => $i->client?->nom ?? $i->repair?->client_nom ?? '—',
-            'url'      => route('invoices.show', $i->id),
         ])
         ->values()
         ->toArray();

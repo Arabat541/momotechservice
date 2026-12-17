@@ -25,7 +25,6 @@ $app = Application::configure(basePath: dirname(__DIR__))
             'role'             => \App\Http\Middleware\RoleMiddleware::class,
             'shop'             => \App\Http\Middleware\ShopMiddleware::class,
             'audit'            => \App\Http\Middleware\AuditMiddleware::class,
-            'invoice.disabled' => \App\Http\Middleware\InvoiceModuleDisabled::class,
         ]);
 
         $middleware->appendToGroup('web', \App\Http\Middleware\AuditMiddleware::class);

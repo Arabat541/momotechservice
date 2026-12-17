@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\CashSession;
-use App\Models\Invoice;
 use App\Models\Repair;
 use App\Models\RepairPayment;
 use App\Models\Shop;
@@ -198,6 +197,34 @@ class RepairTest extends TestCase
         $response->assertRedirect('/connexion');
     }
 
+    /** Le détail d'une caisse montre l'argent reçu ce jour-là, pas tout ce que la réparation a rapporté depuis. */
+    public function test_le_detail_de_la_caisse_montre_les_paiements_recus_dans_cette_caisse(): void
+    {
+        $this->app->bind('dompdf.wrapper', fn() => new class {
+            private string $html = '';
+            public function loadView($vue, $donnees = []) { $this->html = view($vue, $donnees)->render(); return $this; }
+            public function setPaper(...$x) { return $this; }
+            public function download(...$x) { return response($this->html); }
+        });
+        $hier   = $this->ouvrirCaisse(ilYaJours: 1);
+        $repair = $this->creerReparation($this->creerStock(), [['moyen' => 'especes', 'montant' => 4000]]);
+        app(CashSessionService::class)->fermer($hier, 14000);
+        $caisse = $this->ouvrirCaisse();
+        $this->post(route('repairs.paiement', $repair->id), ['lignes' => [
+            ['moyen' => 'orange_money', 'montant' => 1500], ['moyen' => 'cheque', 'montant' => 6000],
+        ]])->assertSessionHas('success');
+
+        foreach (['caisse.show', 'caisse.detail.pdf'] as $page) {
+            $texte = fn($session) => preg_replace('/\s+/', ' ', strip_tags(
+                $this->get(route($page, $session->id))->assertOk()->assertSee($repair->numeroReparation)->getContent()
+            ));
+            $this->assertMatchesRegularExpression('/Paiements de réparations \(1\).*Espèces.* 4 000/', $texte($hier), $page);
+            $this->assertDoesNotMatchRegularExpression('/11 500|Orange Money/', $texte($hier), $page);
+            $this->assertMatchesRegularExpression('/Paiements de réparations \(2\).* 7 500/', $texte($caisse), $page);
+            $this->assertStringContainsString('dont 6 000 F par chèque ou virement, hors caisse', $texte($caisse), $page);
+        }
+    }
+
     // ── Annulation et suppression ───────────────────────────────────────────
 
     private function ouvrirCaisse(int $ilYaJours = 0): CashSession
@@ -256,7 +283,6 @@ class RepairTest extends TestCase
         $this->assertSame('Annulé', $repair->statut_reparation);
         $this->assertEquals(0, $repair->montant_paye);
         $this->assertEquals(0, $repair->reste_a_payer);
-        $this->assertSame('annulee', Invoice::where('repair_id', $repair->id)->value('statut'));
         $this->assertEquals(0, app(CashSessionService::class)->fermer($caisse, 6000)->ecart);
         $this->assertEquals(14000, $hier->fresh()->montant_fermeture_attendu);
     }
@@ -348,15 +374,13 @@ class RepairTest extends TestCase
     public function test_supprimer_une_reparation_sans_paiement_remet_les_pieces_en_stock(): void
     {
         $this->ouvrirCaisse();
-        $stock   = $this->creerStock();
-        $repair  = $this->creerReparation($stock);
-        $facture = Invoice::where('repair_id', $repair->id)->firstOrFail();
+        $stock  = $this->creerStock();
+        $repair = $this->creerReparation($stock);
 
         $this->delete(route('reparations.destroy', $repair->id))->assertSessionHas('success');
 
         $this->assertNull(Repair::find($repair->id));
         $this->assertSame(5, $stock->fresh()->quantite);
-        $this->assertSame('annulee', $facture->fresh()->statut);
     }
 
     public function test_supprimer_une_reparation_livree_ne_remet_pas_les_pieces_en_stock(): void

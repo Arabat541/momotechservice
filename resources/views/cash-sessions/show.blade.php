@@ -151,42 +151,35 @@
     </div>
     @endif
 
-    {{-- Factures réparations --}}
-    @if($session->invoices && $session->invoices->count() > 0)
+    {{-- Paiements de réparations --}}
+    @if($session->repairPayments->isNotEmpty())
+    @php $horsCaisse = $session->repairPayments->whereIn('moyen', \App\Models\RepairPayment::HORS_CAISSE)->sum('montant'); @endphp
     <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
         <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
-            <h2 class="font-semibold text-gray-900">Factures réparations ({{ $session->invoices->count() }})</h2>
+            <h2 class="font-semibold text-gray-900">Paiements de réparations ({{ $session->repairPayments->count() }})</h2>
             <span class="text-sm font-medium text-blue-600">
-                Encaissé : {{ number_format($session->invoices->sum('montant_paye'), 0, ',', ' ') }} F
+                Total : {{ number_format($session->repairPayments->sum('montant'), 0, ',', ' ') }} F
+                @if($horsCaisse > 0)
+                (dont {{ number_format($horsCaisse, 0, ',', ' ') }} F par chèque ou virement, hors caisse)
+                @endif
             </span>
         </div>
         <table class="w-full">
             <thead class="bg-gray-50">
                 <tr>
-                    <th class="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase">N° Facture</th>
                     <th class="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Réparation</th>
-                    <th class="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Statut</th>
-                    <th class="text-right px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Payé</th>
-                    <th class="text-right px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Reste</th>
+                    <th class="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Client</th>
+                    <th class="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Moyen</th>
+                    <th class="text-right px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Montant</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-gray-100">
-                @foreach($session->invoices as $invoice)
+                @foreach($session->repairPayments as $paiement)
                 <tr class="hover:bg-gray-50">
-                    <td class="px-6 py-3">
-                        <a href="{{ route('invoices.show', $invoice->id) }}" class="text-blue-600 hover:underline text-sm font-mono">{{ $invoice->numero_facture }}</a>
-                    </td>
-                    <td class="px-6 py-3 text-sm text-gray-600">{{ optional($invoice->repair)->numeroReparation ?? '—' }}</td>
-                    <td class="px-6 py-3">
-                        <span class="px-2 py-0.5 text-xs rounded-full
-                            {{ $invoice->statut === 'soldee' ? 'bg-green-100 text-green-700' : ($invoice->statut === 'partielle' ? 'bg-yellow-100 text-yellow-700' : 'bg-gray-100 text-gray-600') }}">
-                            {{ ['soldee' => 'Soldée', 'partielle' => 'Partielle', 'en_attente' => 'En attente', 'annulee' => 'Annulée'][$invoice->statut] ?? $invoice->statut }}
-                        </span>
-                    </td>
-                    <td class="px-6 py-3 text-right text-sm font-medium text-green-700">{{ number_format($invoice->montant_paye, 0, ',', ' ') }} F</td>
-                    <td class="px-6 py-3 text-right text-sm {{ $invoice->reste_a_payer > 0 ? 'text-red-600' : 'text-gray-400' }}">
-                        {{ number_format($invoice->reste_a_payer, 0, ',', ' ') }} F
-                    </td>
+                    <td class="px-6 py-3 text-sm font-medium text-gray-800">{{ $paiement->repair?->numeroReparation ?? '—' }}</td>
+                    <td class="px-6 py-3 text-sm text-gray-600">{{ $paiement->repair?->client_nom ?? '—' }}</td>
+                    <td class="px-6 py-3 text-sm text-gray-600">{{ \App\Models\RepairPayment::MOYENS[$paiement->moyen] ?? '—' }}</td>
+                    <td class="px-6 py-3 text-right text-sm font-medium">{{ number_format($paiement->montant, 0, ',', ' ') }} F</td>
                 </tr>
                 @endforeach
             </tbody>

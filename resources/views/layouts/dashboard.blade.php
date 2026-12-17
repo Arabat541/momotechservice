@@ -482,11 +482,10 @@
                 client:      { label: 'Clients',       cls: 'bg-purple-50 text-purple-700 border-purple-100',icon: 'fa-user',          iconBg: 'bg-purple-100', iconColor: 'text-purple-600' },
                 stock:       { label: 'Articles',      cls: 'bg-orange-50 text-orange-700 border-orange-100',icon: 'fa-cube',          iconBg: 'bg-orange-100', iconColor: 'text-orange-600' },
                 fournisseur: { label: 'Fournisseurs',  cls: 'bg-gray-100 text-gray-600 border-gray-200',    icon: 'fa-truck',         iconBg: 'bg-gray-100',   iconColor: 'text-gray-500'   },
-                facture:     { label: 'Factures',      cls: 'bg-green-50 text-green-700 border-green-100',  icon: 'fa-file-invoice',  iconBg: 'bg-green-100',  iconColor: 'text-green-600'  },
             },
 
             get grouped() {
-                const order = ['reparation', 'client', 'stock', 'fournisseur', 'facture'];
+                const order = ['reparation', 'client', 'stock', 'fournisseur'];
                 const map = {};
                 for (const r of this.results) {
                     if (!map[r.type]) map[r.type] = [];

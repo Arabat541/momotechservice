@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\CashSession;
-use App\Models\Invoice;
 use App\Models\RepairPayment;
 use App\Models\Sale;
 use App\Services\CashSessionService;
@@ -49,7 +48,7 @@ class CashSessionController extends Controller
     public function show(Request $request, string $id)
     {
         $session = CashSession::withoutGlobalScopes()
-            ->with(['sales.stock', 'invoices.repair', 'user'])
+            ->with(['sales.stock', 'repairPayments.repair', 'user'])
             ->findOrFail($id);
 
         // Vérifier l'accès : patron voit tout, caissière seulement sa boutique
@@ -131,7 +130,7 @@ class CashSessionController extends Controller
     public function exportDetailPdf(Request $request, string $id)
     {
         $session = CashSession::withoutGlobalScopes()
-            ->with(['sales.stock', 'invoices.repair', 'user'])
+            ->with(['sales.stock', 'repairPayments.repair', 'user'])
             ->findOrFail($id);
 
         $user   = $request->attributes->get('user');

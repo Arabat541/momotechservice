@@ -9,7 +9,6 @@ use App\Models\RepairPayment;
 use App\Models\Settings;
 use App\Models\Stock;
 use App\Services\CashSessionService;
-use App\Services\InvoiceService;
 use App\Services\NotificationService;
 use App\Services\RepairService;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -25,7 +24,6 @@ class RepairController extends Controller
 
     public function __construct(
         private RepairService $repairService,
-        private InvoiceService $invoiceService,
         private CashSessionService $cashSessionService,
         private NotificationService $notificationService,
     ) {}
@@ -149,22 +147,13 @@ class RepairController extends Controller
         $validated['client_id']       = $client->id;
         $validated['cash_session_id'] = $session?->id;
 
-        // Réparation + facture + RepairPayments dans une transaction globale pour garantir
-        // qu'une facture avec montant_paye > 0 ne peut pas exister sans sa trace en caisse.
+        // Réparation + RepairPayments dans une transaction globale pour garantir
+        // qu'un acompte ne peut pas exister sans sa trace en caisse.
         // NB : l'acompte peut dépasser le total (total = 0 à la création tant que le
         // diagnostic n'a pas chiffré la panne) — il est alors enregistré comme avance.
         DB::transaction(function () use ($validated, $shopId, $user, $session, $lignesValides, &$repair) {
             $repair  = $this->repairService->create($validated, $shopId, $user->id);
             $acompte = floatval($validated['montant_paye'] ?? 0);
-
-            if ($session) {
-                $this->invoiceService->creerDepuisReparation(
-                    $repair,
-                    $acompte,
-                    $session->id,
-                    $user->id
-                );
-            }
 
             if ($lignesValides->isNotEmpty()) {
                 foreach ($lignesValides as $ligne) {
@@ -231,7 +220,7 @@ class RepairController extends Controller
         // distingue une édition pannes/pièces (même vidée) d'une soumission sans ces champs.
         $editPannes = $request->has('panne_description') || $request->has('piece_stock_id');
 
-        // Toutes les écritures stock + réparation + facture dans une seule transaction atomique
+        // Toutes les écritures stock + réparation dans une seule transaction atomique
         $nouveauStatut = DB::transaction(function () use ($repair, $validated, $shopId, $ancienStatut, $editPannes) {
             $data = [];
 
@@ -266,18 +255,6 @@ class RepairController extends Controller
                 $data['total_reparation']          = $totals['total'];
                 $data['reste_a_payer']             = $totals['reste'];
                 $data['etat_paiement']             = $totals['etat_paiement'];
-
-                // Mettre à jour la facture liée
-                if ($repair->invoice) {
-                    $nouveauReste = max(0, $totals['total'] - $repair->invoice->montant_paye);
-                    $repair->invoice->update([
-                        'montant_final' => $totals['total'],
-                        'reste_a_payer' => $nouveauReste,
-                        'statut'        => $nouveauReste <= 0
-                            ? 'soldee'
-                            : ($repair->invoice->montant_paye > 0 ? 'partielle' : 'en_attente'),
-                    ]);
-                }
             }
 
             // Dates automatiques selon le nouveau statut
@@ -521,20 +498,6 @@ class RepairController extends Controller
                 }
 
                 $repair->save();
-
-                $invoice = \App\Models\Invoice::withoutGlobalScopes()
-                    ->where('repair_id', $repair->id)
-                    ->first();
-
-                if ($invoice) {
-                    $invoice->update([
-                        'montant_paye'  => $repair->montant_paye,
-                        'reste_a_payer' => $repair->reste_a_payer,
-                        'statut'        => $repair->reste_a_payer <= 0
-                            ? 'soldee'
-                            : ($repair->montant_paye > 0 ? 'partielle' : 'en_attente'),
-                    ]);
-                }
             });
         } catch (\RuntimeException $e) {
             return back()->with('error', $e->getMessage());

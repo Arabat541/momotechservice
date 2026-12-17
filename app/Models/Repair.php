@@ -127,11 +127,6 @@ class Repair extends BaseModel
         return $this->belongsTo(CashSession::class, 'cash_session_id');
     }
 
-    public function invoice()
-    {
-        return $this->hasOne(Invoice::class, 'repair_id');
-    }
-
     public function assignedTo()
     {
         return $this->belongsTo(User::class, 'assigned_to');

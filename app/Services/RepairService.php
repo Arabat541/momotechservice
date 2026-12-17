@@ -339,7 +339,6 @@ class RepairService
                 'reste_a_payer'             => 0,
                 'etat_paiement'             => 'Non soldé',
             ]);
-            $repair->invoice?->update(['statut' => 'annulee', 'reste_a_payer' => 0]);
 
             return ['caisse' => $aRendre, 'hors_caisse' => $horsCaisse];
         });
@@ -363,7 +362,6 @@ class RepairService
                 $this->restorePiecesStock($repair->pieces_rechange_utilisees ?? [], $repair->shopId);
             }
 
-            $repair->invoice?->update(['statut' => 'annulee', 'reste_a_payer' => 0]);
             $repair->delete();
         });
     }

@@ -7,6 +7,16 @@ class RepairPayment extends BaseModel
     /** Moyens de paiement qui n'entrent pas dans la caisse. */
     public const HORS_CAISSE = ['cheque', 'virement'];
 
+    public const MOYENS = [
+        'especes'      => 'Espèces',
+        'orange_money' => 'Orange Money',
+        'moov_money'   => 'Moov Money',
+        'wave'         => 'Wave',
+        'mtn_money'    => 'MTN Money',
+        'cheque'       => 'Chèque',
+        'virement'     => 'Virement',
+    ];
+
     protected $table = 'repair_payments';
 
     protected $fillable = [

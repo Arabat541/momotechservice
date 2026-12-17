@@ -123,13 +123,12 @@ class BusinessLogicTest extends TestCase
         $this->assertDatabaseHas('clients', ['telephone' => '0700000002', 'type' => 'revendeur']);
     }
 
-    // ── Réparation + Facture automatique ────────────────────────────────────
+    // ── Acompte d'une réparation ────────────────────────────────────
 
-    public function test_creation_reparation_genere_facture_si_caisse_ouverte(): void
+    public function test_l_acompte_d_une_reparation_entre_dans_la_caisse_ouverte(): void
     {
-        // Ouvrir la caisse
-        CashSession::create([
-            'id' => Str::random(25), 'shopId' => $this->shop->id, 'userId' => $this->caissiere->id,
+        $caisse = CashSession::create([
+            'shopId' => $this->shop->id, 'userId' => $this->caissiere->id,
             'date' => now()->toDateString(), 'montant_ouverture' => 0, 'statut' => 'ouverte',
         ]);
 
@@ -146,8 +145,8 @@ class BusinessLogicTest extends TestCase
 
         $response->assertRedirect();
         $repair = Repair::withoutGlobalScopes()->where('numeroReparation', 'REP-FACT-001')->first();
-        $this->assertNotNull($repair);
-        $this->assertDatabaseHas('invoices', ['repair_id' => $repair->id, 'montant_paye' => 5000]);
+        $this->assertEquals(5000, $repair->montant_paye);
+        $this->assertDatabaseHas('repair_payments', ['repair_id' => $repair->id, 'montant' => 5000, 'cash_session_id' => $caisse->id]);
     }
 
     public function test_creation_reparation_sans_caisse_bloquee(): void

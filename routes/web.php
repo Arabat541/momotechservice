@@ -14,7 +14,6 @@ use App\Http\Controllers\StorefrontController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ClientController;
 use App\Http\Controllers\CashSessionController;
-use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\CreditController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\PurchaseInvoiceController;
@@ -30,7 +29,6 @@ use App\Http\Controllers\PanneTemplateController;
 use App\Http\Controllers\AbandonController;
 use App\Http\Controllers\MarginController;
 use App\Http\Controllers\ExportController;
-use App\Http\Controllers\RefundController;
 use App\Http\Controllers\TwoFactorController;
 use App\Http\Controllers\PendingSaleController;
 use App\Http\Controllers\ReportController;
@@ -238,20 +236,6 @@ Route::middleware(['auth.jwt', 'shop'])->prefix('dashboard')->group(function () 
         Route::get('/factures-fournisseurs/{id}/imprimer', [PurchaseInvoiceController::class, 'print'])->name('purchase-invoices.print');
     });
 
-    // Factures — module désactivé côté UI (redirige vers dashboard)
-    Route::middleware(['role:caissiere,patron', 'invoice.disabled'])->group(function () {
-        Route::get('/factures', [InvoiceController::class, 'index'])->name('invoices.index');
-        Route::get('/factures/export-pdf', [InvoiceController::class, 'exportPdf'])->name('invoices.export.pdf');
-        Route::get('/factures/{id}', [InvoiceController::class, 'show'])->name('invoices.show');
-        Route::get('/factures/{id}/imprimer', [InvoiceController::class, 'print'])->name('invoices.print');
-    });
-
-    // Factures — écriture (caissière uniquement)
-    Route::middleware(['role:caissiere'])->group(function () {
-        Route::post('/reparations/{repairId}/facture', [InvoiceController::class, 'creerDepuisReparation'])->name('invoices.create-from-repair');
-        Route::post('/factures/{id}/paiement', [InvoiceController::class, 'paiementFinal'])->middleware('throttle:30,1')->name('invoices.paiement');
-    });
-
     // Crédit revendeurs
     Route::middleware(['role:caissiere,patron'])->group(function () {
         Route::get('/credits', [CreditController::class, 'index'])->name('credit.index');
@@ -358,11 +342,6 @@ Route::middleware(['auth.jwt', 'shop'])->prefix('dashboard')->group(function () 
         Route::post('/2fa/activer', [TwoFactorController::class, 'activate'])->name('two-factor.activate');
         Route::post('/2fa/confirmer', [TwoFactorController::class, 'confirm'])->name('two-factor.confirm');
         Route::post('/2fa/desactiver', [TwoFactorController::class, 'disable'])->name('two-factor.disable');
-    });
-
-    // Remboursement / avoir (patron only)
-    Route::middleware(['role:patron'])->group(function () {
-        Route::post('/factures/{id}/rembourser', [RefundController::class, 'rembourser'])->name('invoices.rembourser');
     });
 
 
