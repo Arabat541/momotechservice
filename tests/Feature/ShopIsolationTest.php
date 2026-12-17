@@ -311,8 +311,8 @@ class ShopIsolationTest extends TestCase
             $this->connecter($this->patron, $this->ici);
             $reponse = $this->get($adresse);
             $this->assertContains($reponse->getStatusCode(), isset($fiches[$nom]) ? [403, 404] : [200], $nom);
-            // L'analytique additionne toutes les boutiques ; un transfert part de la boutique que l'on veut.
-            if (in_array($nom, ['analytics.index', 'transfers.create'])) {
+            // Un transfert part de la boutique que l'on veut.
+            if ($nom === 'transfers.create') {
                 continue;
             }
             $this->assertFalse($this->montreLeVoisin($reponse), "$nom montre l'autre boutique.");

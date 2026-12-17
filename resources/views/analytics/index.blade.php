@@ -77,7 +77,7 @@
                 <div class="w-full bg-blue-500 hover:bg-blue-600 rounded-t transition-all cursor-pointer"
                     style="height: {{ max(4, ($maxCA > 0 ? ($mois['total'] / $maxCA) : 0) * 140) }}px"
                     title="{{ $mois['mois_label'] }} : {{ number_format($mois['total'], 0, ',', ' ') }} F"></div>
-                <div class="text-xs text-gray-400">{{ \Carbon\Carbon::parse($mois['mois'] . '-01')->format('M') }}</div>
+                <div class="text-xs text-gray-400">{{ \Carbon\Carbon::parse($mois['mois'] . '-01')->translatedFormat('M') }}</div>
             </div>
             @endforeach
         </div>
@@ -112,14 +112,14 @@
             <h2 class="text-base font-semibold text-gray-800 mb-4">Top 5 articles vendus</h2>
             <div class="space-y-3">
                 @foreach($topArticles as $article)
-                @php $maxA = $topArticles[0]['total'] ?: 1; @endphp
+                @php $maxA = $topArticles[0]['quantite'] ?: 1; @endphp
                 <div>
                     <div class="flex justify-between text-sm mb-1">
                         <span class="text-gray-700 truncate">{{ $article['nom'] }}</span>
                         <span class="font-semibold text-gray-900 ml-2">{{ $article['quantite'] }} unités</span>
                     </div>
                     <div class="w-full bg-gray-100 rounded-full h-1.5">
-                        <div class="bg-green-500 h-1.5 rounded-full" style="width: {{ ($article['total'] / $maxA) * 100 }}%"></div>
+                        <div class="bg-green-500 h-1.5 rounded-full" style="width: {{ ($article['quantite'] / $maxA) * 100 }}%"></div>
                     </div>
                 </div>
                 @endforeach

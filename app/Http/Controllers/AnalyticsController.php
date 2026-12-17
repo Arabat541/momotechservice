@@ -46,7 +46,8 @@ class AnalyticsController extends Controller
             ->sum('montant');
 
         // ── Évolution CA mensuel (12 mois glissants) — 2 requêtes groupées ─
-        $startOf12Months = Carbon::now()->subMonths(11)->startOfMonth();
+        // Partir du 1er du mois : un 31, reculer d'un mois saute les mois plus courts.
+        $startOf12Months = Carbon::now()->startOfMonth()->subMonths(11);
 
         $repParMois = Repair::withoutGlobalScopes()
             ->whereIn('shopId', $shopIds)
@@ -64,7 +65,7 @@ class AnalyticsController extends Controller
 
         $caParMois = [];
         for ($i = 11; $i >= 0; $i--) {
-            $date = Carbon::now()->subMonths($i);
+            $date = Carbon::now()->startOfMonth()->subMonths($i);
             $key  = $date->format('Y-m');
             $rep  = (float) ($repParMois[$key] ?? 0);
             $ven  = (float) ($venteParMois[$key] ?? 0);
@@ -168,10 +169,11 @@ class AnalyticsController extends Controller
 
     private function shopIds(mixed $user, ?string $shopId): array
     {
-        if ($user->role === 'patron') {
-            return Shop::pluck('id')->toArray();
+        if ($shopId) {
+            return [$shopId];
         }
-        return $shopId ? [$shopId] : [];
+        // Le patron qui n'a pas choisi de boutique les voit toutes.
+        return $user->role === 'patron' ? Shop::pluck('id')->toArray() : [];
     }
 
     private function periode(string $periode): array
@@ -179,8 +181,7 @@ class AnalyticsController extends Controller
         return match ($periode) {
             'trimestre' => [Carbon::now()->startOfQuarter(), Carbon::now()->endOfQuarter()],
             'annee'     => [Carbon::now()->startOfYear(), Carbon::now()->endOfYear()],
-            // Default: last 3 months to avoid full-table scans on large datasets
-            default     => [Carbon::now()->subMonths(3)->startOfDay(), Carbon::now()->endOfDay()],
+            default     => [Carbon::now()->startOfMonth(), Carbon::now()->endOfMonth()],
         };
     }
 }
