@@ -14,7 +14,6 @@ Homestead.yaml
 *.jpg
 *.jpeg
 !public/images/*
-composer.lock
 composer.phar
 hostinger-deploy/
 /bootstrap/cache/*.php
