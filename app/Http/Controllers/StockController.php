@@ -8,6 +8,7 @@ use App\Models\Stock;
 use App\Models\StockTransferLine;
 use App\Services\StockService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class StockController extends Controller
 {
@@ -103,11 +104,10 @@ class StockController extends Controller
 
     public function update(Request $request, string $id)
     {
-        $stock = Stock::findOrFail($id);
-
         $validated = $request->validate([
             'nom'            => 'required|string|max:255',
             'quantite'       => 'required|integer|min:0|max:9999999',
+            'quantite_affichee' => 'required|integer', // quantité à l'ouverture du formulaire
             'prixAchat'      => 'required|numeric|min:0|max:99999999',
             'prixVente'      => 'required|numeric|min:0|max:99999999',
             'prix_revendeur' => 'nullable|numeric|min:0|max:99999999',
@@ -117,18 +117,35 @@ class StockController extends Controller
             'seuil_epuise'   => 'nullable|integer|min:0',
         ]);
 
-        $stock->update([
-            'nom'                => $validated['nom'],
-            'quantite'           => $validated['quantite'],
-            'prixAchat'          => $validated['prixAchat'],
-            'prixVente'          => $validated['prixVente'],
-            'prix_revendeur'     => $validated['prix_revendeur'] ?: null,
-            'prix_demi_gros'     => $validated['prix_demi_gros'] ?: null,
-            'prixGros'           => $validated['prixGros'] ?: null,
-            'seuil_alerte'       => $validated['seuil_alerte'] ?? 0,
-            'seuil_epuise'       => $validated['seuil_epuise'] ?? 0,
-            'beneficeNetAttendu' => $validated['prixVente'] - $validated['prixAchat'],
-        ]);
+        $quantiteModifiee = $validated['quantite'] != $validated['quantite_affichee'];
+
+        $erreur = DB::transaction(function () use ($id, $validated, $quantiteModifiee) {
+            // Relire sous verrou : des ventes ont pu passer depuis l'ouverture du formulaire.
+            $stock = Stock::lockForUpdate()->findOrFail($id);
+
+            if ($quantiteModifiee && $stock->quantite != $validated['quantite_affichee']) {
+                return "Rien n'a été enregistré : le stock de « {$stock->nom} » est passé de {$validated['quantite_affichee']} à {$stock->quantite} pendant la modification. Vérifiez la quantité puis recommencez.";
+            }
+
+            $stock->update([
+                'nom'                => $validated['nom'],
+                'quantite'           => $quantiteModifiee ? $validated['quantite'] : $stock->quantite,
+                'prixAchat'          => $validated['prixAchat'],
+                'prixVente'          => $validated['prixVente'],
+                'prix_revendeur'     => $validated['prix_revendeur'] ?: null,
+                'prix_demi_gros'     => $validated['prix_demi_gros'] ?: null,
+                'prixGros'           => $validated['prixGros'] ?: null,
+                'seuil_alerte'       => $validated['seuil_alerte'] ?? 0,
+                'seuil_epuise'       => $validated['seuil_epuise'] ?? 0,
+                'beneficeNetAttendu' => $validated['prixVente'] - $validated['prixAchat'],
+            ]);
+
+            return null;
+        });
+
+        if ($erreur) {
+            return back()->with('error', $erreur);
+        }
 
         return back()->with('success', 'Article mis à jour.');
     }

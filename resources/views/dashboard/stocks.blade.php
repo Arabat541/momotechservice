@@ -384,6 +384,7 @@
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">Quantité</label>
+                    <input type="hidden" name="quantite_affichee" :value="editItem.quantiteAffichee">
                     <input type="number" name="quantite" x-model="editItem.quantite" required min="0" class="w-full border rounded-lg px-3 py-2 no-spinner">
                 </div>
                 <div>
@@ -461,7 +462,7 @@ function stocksPage() {
         historiqueNom: '',
         historiqueData: [],
         openEdit(item) {
-            this.editItem = { ...item, beneficeNetAttendu: item.prixVente - item.prixAchat };
+            this.editItem = { ...item, quantiteAffichee: item.quantite, beneficeNetAttendu: item.prixVente - item.prixAchat };
             this.editAction = '/dashboard/stocks/' + item.id;
             this.showEdit = true;
         },

@@ -321,4 +321,38 @@ class BusinessLogicTest extends TestCase
             'client_id' => $revendeur->id, 'type' => 'remboursement', 'montant' => 5000,
         ]);
     }
+
+    public function test_modifier_un_article_garde_les_ventes_faites_entre_temps(): void
+    {
+        $stock = Stock::create([
+            'shopId' => $this->shop->id, 'nom' => 'Batterie', 'categorie' => 'piece_detachee',
+            'quantite' => 10, 'prixAchat' => 1000, 'prixVente' => 3000,
+        ]);
+        $this->loginAs($this->patron, $this->shop);
+        $modifier = fn(int $affichee, int $quantite, int $prix) => $this->put(route('stocks.update', $stock->id), [
+            'nom' => 'Batterie', 'prixAchat' => 1000, 'prixVente' => $prix,
+            'prix_revendeur' => '', 'prix_demi_gros' => '', 'prixGros' => '',
+            'quantite' => $quantite, 'quantite_affichee' => $affichee,
+        ]);
+
+        // Formulaire ouvert avec 10 en stock, puis 2 vendus.
+        $stock->decrement('quantite', 2);
+
+        // Seul le prix a été changé : la vente reste comptée.
+        $modifier(10, 10, 3500)->assertSessionHas('success');
+        $this->assertSame(8, $stock->refresh()->quantite);
+        $this->assertEquals(3500, $stock->prixVente);
+
+        // Quantité corrigée à partir d'un chiffre dépassé : refusé, rien n'est enregistré.
+        $modifier(10, 12, 4000)->assertSessionHas('error');
+        $this->assertSame(8, $stock->refresh()->quantite);
+        $this->assertEquals(3500, $stock->prixVente);
+
+        // Quantité corrigée à partir du bon chiffre : acceptée.
+        $modifier(8, 12, 4000)->assertSessionHas('success');
+        $this->assertSame(12, $stock->refresh()->quantite);
+
+        // Le formulaire envoie bien la quantité affichée à l'ouverture.
+        $this->get(route('stocks.index'))->assertOk()->assertSee('name="quantite_affichee"', false);
+    }
 }
