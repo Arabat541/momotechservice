@@ -150,7 +150,7 @@ class ArticleController extends Controller
         $shopId = $request->attributes->get('shopId');
         $vente  = Sale::where('id', $id)->where('shopId', $shopId)->firstOrFail();
 
-        $this->saleService->annuler($vente);
+        $this->saleService->annuler($vente, $request->attributes->get('user')->id);
 
         return back()->with('success', 'Vente annulée, stock restauré.');
     }

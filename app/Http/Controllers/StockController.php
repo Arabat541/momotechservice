@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Reapprovisionnement;
 use App\Models\Shop;
 use App\Models\Stock;
+use App\Models\StockTransferLine;
 use App\Services\StockService;
 use Illuminate\Http\Request;
 
@@ -134,7 +135,14 @@ class StockController extends Controller
 
     public function destroy(Request $request, string $id)
     {
-        Stock::findOrFail($id)->delete();
+        $stock = Stock::findOrFail($id);
+
+        // L'historique des transferts référence l'article : on le garde, donc pas de suppression.
+        if (StockTransferLine::where('stock_id', $stock->id)->exists()) {
+            return back()->with('error', "Impossible de supprimer « {$stock->nom} » : cet article figure dans l'historique des transferts entre boutiques.");
+        }
+
+        $stock->delete();
         return back()->with('success', 'Article supprimé.');
     }
 

@@ -82,7 +82,7 @@ class SaleService
         });
     }
 
-    public function annuler(Sale $vente, ?string $userId = null): void
+    public function annuler(Sale $vente, string $userId): void
     {
         DB::transaction(function () use ($vente, $userId) {
             $stock = Stock::withoutGlobalScopes()->find($vente->stockId);
@@ -98,7 +98,7 @@ class SaleService
                         $this->creditService->enregistrerAvoir(
                             $client,
                             $vente->reste_credit,
-                            $userId ?? 'system',
+                            $userId,
                             "Avoir — annulation vente {$vente->numeroVente}"
                         );
                     }
@@ -109,7 +109,7 @@ class SaleService
                         $this->creditService->enregistrerAvoir(
                             $client,
                             $vente->montant_paye,
-                            $userId ?? 'system',
+                            $userId,
                             "Avoir acompte espèces — annulation vente {$vente->numeroVente}"
                         );
                     }

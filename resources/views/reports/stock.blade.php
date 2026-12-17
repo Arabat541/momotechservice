@@ -108,16 +108,16 @@
                     <tr class="hover:bg-gray-50">
                         <td class="px-4 py-3 text-sm font-medium text-gray-900">{{ $s->nom }}</td>
                         <td class="px-4 py-3 text-sm text-gray-500">{{ $s->categorie ?: '—' }}</td>
-                        <td class="px-4 py-3 text-sm text-right font-semibold {{ $s->quantite == 0 ? 'text-red-600' : ($s->isUnderThreshold() ? 'text-orange-500' : 'text-gray-900') }}">{{ $s->quantite }}</td>
+                        <td class="px-4 py-3 text-sm text-right font-semibold {{ $s->quantite == 0 || $s->isStockEpuise() ? 'text-red-600' : ($s->isStockFaible() ? 'text-orange-500' : 'text-gray-900') }}">{{ $s->quantite }}</td>
                         <td class="px-4 py-3 text-sm text-right text-gray-400">{{ $s->seuil_alerte ?: '—' }}</td>
                         <td class="px-4 py-3 text-sm text-right text-gray-600">{{ number_format($s->prixAchat, 0, ',', ' ') }}</td>
                         <td class="px-4 py-3 text-sm text-right text-gray-600">{{ number_format($s->prixVente, 0, ',', ' ') }}</td>
                         <td class="px-4 py-3 text-sm text-right font-medium text-blue-700">{{ number_format($s->quantite * $s->prixAchat, 0, ',', ' ') }}</td>
                         <td class="px-4 py-3 text-xs text-gray-500">{{ $s->shop?->nom ?? '—' }}</td>
                         <td class="px-4 py-3">
-                            @if($s->quantite == 0)
+                            @if($s->quantite == 0 || $s->isStockEpuise())
                                 <span class="px-2 py-0.5 text-xs font-medium rounded-full bg-red-100 text-red-700">Épuisé</span>
-                            @elseif($s->isUnderThreshold())
+                            @elseif($s->isStockFaible())
                                 <span class="px-2 py-0.5 text-xs font-medium rounded-full bg-orange-100 text-orange-700">Faible</span>
                             @else
                                 <span class="px-2 py-0.5 text-xs font-medium rounded-full bg-green-100 text-green-700">OK</span>
