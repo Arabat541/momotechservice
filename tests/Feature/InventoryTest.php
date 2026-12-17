@@ -161,6 +161,63 @@ class InventoryTest extends TestCase
         }
     }
 
+    public function test_la_cloture_garde_les_ventes_faites_pendant_l_inventaire(): void
+    {
+        $apres   = $this->createStock('Vendu après comptage', 10);
+        $avant   = $this->createStock('Vendu avant comptage', 10);
+        $perdu   = $this->createStock('Compté à zéro puis vendu', 3);
+        $session = $this->ouvrirInventaire();
+
+        $avant->decrement('quantite');          // vendu avant d'être compté
+        $this->compter($session, $apres, 7);    // il en manque 3
+        $this->compter($session, $avant, 9);    // tout est là
+        $this->compter($session, $perdu, 0);
+        $apres->decrement('quantite');          // vendus après le comptage
+        $perdu->decrement('quantite');
+        $this->post(route('inventory.cloturer', $session->id), ['appliquer_ajustements' => '1'])
+            ->assertSessionHas('success');
+
+        $this->assertSame(6, $apres->fresh()->quantite);
+        $this->assertSame(9, $avant->fresh()->quantite);
+        $this->assertSame(0, $session->lines()->where('stock_id', $avant->id)->first()->ecart);
+        $this->assertSame(0, $perdu->fresh()->quantite); // jamais négatif
+    }
+
+    public function test_un_double_clic_n_applique_l_ecart_d_inventaire_qu_une_fois(): void
+    {
+        $stock   = $this->createStock('Article G', 10);
+        $session = $this->ouvrirInventaire();
+        $this->compter($session, $stock, 7);
+
+        // Deux demandes ont lu l'inventaire avant que l'une des deux ne le ferme.
+        $second  = InventorySession::findOrFail($session->id);
+        $service = app(\App\Services\InventoryService::class);
+        $service->cloturer($session, $this->patron->id);
+        try {
+            $service->cloturer($second, $this->patron->id);
+            $this->fail('La seconde clôture doit être refusée.');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('Cet inventaire est déjà terminé.', $e->getMessage());
+        }
+
+        $this->assertSame(7, $stock->fresh()->quantite);
+    }
+
+    private function ouvrirInventaire(): InventorySession
+    {
+        $this->loginAs($this->patron);
+        $this->post('/dashboard/inventaires/ouvrir');
+
+        return InventorySession::where('shopId', $this->shop->id)->where('statut', 'en_cours')->firstOrFail();
+    }
+
+    private function compter(InventorySession $session, Stock $stock, int $quantite): void
+    {
+        $line = $session->lines()->where('stock_id', $stock->id)->firstOrFail();
+        $this->post(route('inventory.saisir', [$session->id, $line->id]), ['quantite_comptee' => $quantite])
+            ->assertSessionHas('success');
+    }
+
     // ── Bons de commande ─────────────────────────────────────────────────────
 
     public function test_creation_bon_commande(): void

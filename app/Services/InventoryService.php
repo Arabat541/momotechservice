@@ -49,37 +49,40 @@ class InventoryService
 
     public function saisirLigne(InventoryLine $line, int $quantiteComptee, ?string $notes = null): InventoryLine
     {
-        $ecart = $quantiteComptee - $line->quantite_theorique;
-        $line->update([
-            'quantite_comptee' => $quantiteComptee,
-            'ecart'            => $ecart,
-            'notes'            => $notes,
-        ]);
-        return $line;
+        return DB::transaction(function () use ($line, $quantiteComptee, $notes) {
+            // L'écart se mesure sur le stock au moment du comptage : une vente faite
+            // depuis l'ouverture n'est pas une perte.
+            $theorique = Stock::withoutGlobalScopes()->lockForUpdate()->find($line->stock_id)?->quantite
+                ?? $line->quantite_theorique;
+
+            $line->update([
+                'quantite_theorique' => $theorique,
+                'quantite_comptee'   => $quantiteComptee,
+                'ecart'              => $quantiteComptee - $theorique,
+                'notes'              => $notes,
+            ]);
+            return $line;
+        });
     }
 
     public function cloturer(InventorySession $session, string $userId, bool $appliquerAjustements = true): InventorySession
     {
-        if (!$session->isEnCours()) {
-            throw new \RuntimeException('Cet inventaire est déjà terminé.');
-        }
-
         return DB::transaction(function () use ($session, $userId, $appliquerAjustements) {
+            // Relire sous verrou : un double clic appliquerait les écarts deux fois.
+            $session = InventorySession::withoutGlobalScopes()->lockForUpdate()->findOrFail($session->id);
+            if (!$session->isEnCours()) {
+                throw new \RuntimeException('Cet inventaire est déjà terminé.');
+            }
+
             if ($appliquerAjustements) {
                 $session->lines()
                     ->whereNotNull('quantite_comptee')
                     ->where('ecart', '!=', 0)
-                    ->with('stock')
                     ->each(function (InventoryLine $line) {
-                        if (!$line->stock) {
-                            return;
-                        }
-                        // Verrouiller la ligne stock pour éviter qu'une vente concurrente
-                        // n'écrase silencieusement l'ajustement d'inventaire.
-                        Stock::withoutGlobalScopes()
-                            ->lockForUpdate()
-                            ->find($line->stock->id)
-                            ?->update(['quantite' => $line->quantite_comptee]);
+                        // Appliquer l'écart, et non la quantité comptée, garde les ventes
+                        // et les réceptions faites depuis le comptage.
+                        $stock = Stock::withoutGlobalScopes()->lockForUpdate()->find($line->stock_id);
+                        $stock?->update(['quantite' => max(0, $stock->quantite + $line->ecart)]);
                     });
             }
 
