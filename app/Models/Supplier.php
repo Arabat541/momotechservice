@@ -38,6 +38,11 @@ class Supplier extends BaseModel
         return $this->hasMany(PurchaseInvoice::class, 'supplier_id');
     }
 
+    public function purchaseOrders()
+    {
+        return $this->hasMany(PurchaseOrder::class, 'supplier_id');
+    }
+
     public function totalDu(): float
     {
         return (float) $this->purchaseInvoices()

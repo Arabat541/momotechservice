@@ -111,6 +111,48 @@ class SupplierTest extends TestCase
         $this->assertDatabaseHas('suppliers', ['id' => $supplier->id]);
     }
 
+    public function test_le_bouton_supprime_un_fournisseur_jamais_utilise(): void
+    {
+        $supplier = Supplier::create(['shopId' => $this->shop->id, 'nom' => "L'Atelier"]);
+        $autre    = Supplier::create(['shopId' => $this->shop->id, 'nom' => 'Autre']);
+        $this->loginAs($this->patron);
+
+        // On envoie le formulaire tel qu'il est écrit dans la fiche, avec sa confirmation.
+        $html = $this->get(route('suppliers.show', $supplier->id))->assertOk()->getContent();
+        $this->assertSame(1, preg_match('#<form method="POST" action="([^"]+)"[^>]*onsubmit="return confirm\([^"]+"[^>]*>\s*<input type="hidden" name="_token"[^>]*>\s*<input type="hidden" name="_method" value="DELETE">#', $html, $form));
+
+        $this->post($form[1], ['_method' => 'DELETE'])->assertRedirect(route('suppliers.index'))->assertSessionHas('success');
+        $this->assertNull(Supplier::find($supplier->id));
+        $this->assertNotNull(Supplier::find($autre->id));
+    }
+
+    #[\PHPUnit\Framework\Attributes\TestWith(['facture(s)'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['bon(s) de commande'])]
+    public function test_un_fournisseur_avec_un_historique_n_est_pas_supprime(string $historique): void
+    {
+        $supplier = Supplier::create(['shopId' => $this->shop->id, 'nom' => 'Fournisseur Lié']);
+        $commun   = ['numero' => 'T-1', 'shopId' => $this->shop->id, 'supplier_id' => $supplier->id, 'montant_total' => 5000, 'created_by' => $this->patron->id];
+        $historique === 'facture(s)'
+            ? PurchaseInvoice::create($commun + ['montant_paye' => 5000, 'reste_a_payer' => 0, 'statut' => 'soldee', 'date_facture' => '2026-12-01'])
+            : \App\Models\PurchaseOrder::create($commun + ['statut' => 'annule', 'date_commande' => '2026-12-01']);
+        $this->loginAs($this->patron);
+
+        $this->from(route('suppliers.show', $supplier->id))->followingRedirects()->delete(route('suppliers.destroy', $supplier->id))
+            ->assertOk()->assertSee('Impossible de supprimer')->assertSee("1 $historique")->assertSee('Fournisseur actif');
+
+        $this->assertNotNull(Supplier::find($supplier->id));
+    }
+
+    public function test_la_caissiere_ne_peut_pas_supprimer_un_fournisseur(): void
+    {
+        $supplier = Supplier::create(['shopId' => $this->shop->id, 'nom' => 'Fournisseur']);
+        $this->loginAs($this->caissiere);
+
+        $this->delete(route('suppliers.destroy', $supplier->id))->assertForbidden();
+
+        $this->assertNotNull(Supplier::find($supplier->id));
+    }
+
     // ── Factures fournisseurs ────────────────────────────────────────────────
 
     public function test_creation_facture_fournisseur(): void

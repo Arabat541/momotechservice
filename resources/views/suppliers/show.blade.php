@@ -23,6 +23,14 @@
             <a href="{{ route('suppliers.edit', $supplier->id) }}" class="bg-gray-100 hover:bg-gray-200 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium">
                 <i class="fas fa-edit mr-1"></i> Modifier
             </a>
+            <form method="POST" action="{{ route('suppliers.destroy', $supplier->id) }}" data-nom="{{ $supplier->nom }}"
+                  onsubmit="return confirm('Supprimer le fournisseur « ' + this.dataset.nom + ' » ?')">
+                @csrf
+                @method('DELETE')
+                <button type="submit" class="border border-red-300 text-red-600 hover:bg-red-50 px-4 py-2 rounded-lg text-sm font-medium">
+                    <i class="fas fa-trash mr-1"></i> Supprimer
+                </button>
+            </form>
         </div>
     </div>
 

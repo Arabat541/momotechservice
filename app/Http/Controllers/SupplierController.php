@@ -6,6 +6,7 @@ use App\Models\Settings;
 use App\Models\Supplier;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class SupplierController extends Controller
 {
@@ -94,13 +95,29 @@ class SupplierController extends Controller
 
     public function destroy(string $id)
     {
-        $supplier = Supplier::findOrFail($id);
+        $historique = DB::transaction(function () use ($id) {
+            // Verrou : aucune facture ni commande ne peut s'ajouter entre le contrôle et la suppression.
+            $supplier = Supplier::lockForUpdate()->findOrFail($id);
 
-        if ($supplier->reappros()->exists()) {
-            return back()->with('error', 'Impossible de supprimer : ce fournisseur a des réapprovisionnements liés.');
+            $historique = collect([
+                'facture(s)'             => $supplier->purchaseInvoices(),
+                'bon(s) de commande'     => $supplier->purchaseOrders(),
+                'réapprovisionnement(s)' => $supplier->reappros(),
+            ])->map(fn ($lignes) => $lignes->withoutGlobalScopes()->count())->filter();
+
+            if ($historique->isEmpty()) {
+                $supplier->delete();
+            }
+
+            return $historique;
+        });
+
+        if ($historique->isNotEmpty()) {
+            return back()->with('error', 'Impossible de supprimer ce fournisseur : il a '
+                . $historique->map(fn ($nombre, $nom) => "$nombre $nom")->join(', ', ' et ')
+                . '. Pour ne plus l\'utiliser, cliquez sur « Modifier » et décochez « Fournisseur actif ».');
         }
 
-        $supplier->delete();
         return redirect()->route('suppliers.index')->with('success', 'Fournisseur supprimé.');
     }
 
