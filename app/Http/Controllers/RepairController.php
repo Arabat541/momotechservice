@@ -292,23 +292,28 @@ class RepairController extends Controller
 
         // SMS + notifications internes — en dehors de la transaction (effets de bord)
         if ($nouveauStatut && $nouveauStatut !== $ancienStatut) {
-            $telephone = $repair->client?->telephone ?? $repair->client_telephone;
-
-            if ($nouveauStatut === 'Terminé') {
-                $repair->update(['relance_count' => 0, 'derniere_relance' => null]);
-                if ($telephone) {
-                    EnvoyerSmsJob::dispatch('notification', $telephone, $repair->numeroReparation, $repair->shopId);
-                }
-            } elseif ($nouveauStatut === 'Prêt pour retrait') {
-                if ($telephone) {
-                    EnvoyerSmsJob::dispatch('retrait', $telephone, $repair->numeroReparation, $repair->shopId);
-                }
-            }
-
-            $this->repairService->onStatutChange($repair, $nouveauStatut, $this->notificationService);
+            $this->prevenirChangementStatut($repair);
         }
 
         return back()->with('success', 'Diagnostic mis à jour.');
+    }
+
+    /** À appeler après l'enregistrement d'un nouveau statut : SMS au client et notification interne. */
+    private function prevenirChangementStatut(Repair $repair): void
+    {
+        $statut = $repair->statut_reparation;
+
+        if ($statut === 'Terminé') {
+            $repair->update(['relance_count' => 0, 'derniere_relance' => null]);
+        }
+
+        $sms       = ['Terminé' => 'notification', 'Prêt pour retrait' => 'retrait'][$statut] ?? null;
+        $telephone = $repair->client?->telephone ?? $repair->client_telephone;
+        if ($sms && $telephone && !$repair->mis_en_vente) {
+            EnvoyerSmsJob::dispatch($sms, $telephone, $repair->numeroReparation, $repair->shopId);
+        }
+
+        $this->repairService->onStatutChange($repair, $statut, $this->notificationService);
     }
 
     public function show(Request $request, string $id)
@@ -422,7 +427,12 @@ class RepairController extends Controller
             return back()->with('success', $message);
         }
 
+        $ancienStatut = $repair->statut_reparation;
         $repair->update($data);
+
+        if ($repair->statut_reparation !== $ancienStatut) {
+            $this->prevenirChangementStatut($repair);
+        }
 
         return back()->with('success', $message);
     }

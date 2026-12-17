@@ -18,7 +18,7 @@ class EnvoyerSmsJob implements ShouldQueue
     public int $backoff = 60; // secondes entre chaque tentative
 
     public function __construct(
-        private readonly string $type,        // 'notification' | 'relance'
+        private readonly string $type,        // 'notification' | 'retrait' | 'relance'
         private readonly string $telephone,
         private readonly string $numeroReparation,
         private readonly string $shopId,
@@ -31,10 +31,12 @@ class EnvoyerSmsJob implements ShouldQueue
             'notification' => $smsService->envoyerNotificationReparation(
                 $this->telephone, $this->numeroReparation, $this->shopId
             ),
+            'retrait' => $smsService->envoyerPretPourRetrait(
+                $this->telephone, $this->numeroReparation, $this->shopId
+            ),
             'relance' => $smsService->envoyerRelance(
                 $this->telephone, $this->numeroReparation, $this->relanceCount, $this->shopId
             ),
-            default => false,
         };
 
         if (!$sent) {

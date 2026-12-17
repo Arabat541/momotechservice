@@ -10,31 +10,33 @@ class SmsService
 {
     public function envoyerNotificationReparation(string $telephone, string $numeroReparation, string $shopId): bool
     {
-        $config = $this->config($shopId);
-
-        if (!$config || !($config['enabled'] ?? false)) {
-            return false;
-        }
-
         $message = "Bonjour, votre réparation N° {$numeroReparation} est terminée. Vous pouvez venir récupérer votre appareil. Merci.";
 
-        return match ($config['provider'] ?? '') {
-            'twilio'   => $this->envoyerTwilio($config, $telephone, $message),
-            'orange'   => $this->envoyerOrange($config, $telephone, $message),
-            default    => false,
-        };
+        return $this->envoyer($telephone, $message, $shopId);
+    }
+
+    public function envoyerPretPourRetrait(string $telephone, string $numeroReparation, string $shopId): bool
+    {
+        $message = "Bonjour, votre appareil (réparation N° {$numeroReparation}) est prêt. Vous pouvez venir le récupérer. Merci.";
+
+        return $this->envoyer($telephone, $message, $shopId);
     }
 
     public function envoyerRelance(string $telephone, string $numeroReparation, int $relanceCount, string $shopId): bool
+    {
+        $jours = $relanceCount === 0 ? 7 : 14;
+        $message = "Rappel : votre réparation N° {$numeroReparation} est terminée depuis {$jours} jours. Merci de venir récupérer votre appareil dès que possible.";
+
+        return $this->envoyer($telephone, $message, $shopId);
+    }
+
+    private function envoyer(string $telephone, string $message, string $shopId): bool
     {
         $config = $this->config($shopId);
 
         if (!$config || !($config['enabled'] ?? false)) {
             return false;
         }
-
-        $jours = $relanceCount === 0 ? 7 : 14;
-        $message = "Rappel : votre réparation N° {$numeroReparation} est terminée depuis {$jours} jours. Merci de venir récupérer votre appareil dès que possible.";
 
         return match ($config['provider'] ?? '') {
             'twilio'   => $this->envoyerTwilio($config, $telephone, $message),

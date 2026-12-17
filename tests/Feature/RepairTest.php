@@ -666,4 +666,77 @@ class RepairTest extends TestCase
 
         $this->assertSame(1, $article->fresh()->quantite);
     }
+
+    // ── SMS au client ───────────────────────────────────────────────────────
+
+    /** Active les SMS de la boutique et remplace l'opérateur par un faux : rien ne part vraiment. */
+    private function activerSms(): void
+    {
+        config(['queue.default' => 'sync']);
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        \Illuminate\Support\Facades\Http::fake(['api.twilio.com/*' => \Illuminate\Support\Facades\Http::response([], 201)]);
+        \App\Models\Settings::updateOrCreate(['shopId' => $this->shop->id], [
+            'companyInfo' => [], 'warranty' => [],
+            'sms_config' => ['enabled' => true, 'provider' => 'twilio', 'api_key' => 'cle', 'sender' => '+2250000', 'twilio_sid' => 'AC1'],
+        ]);
+    }
+
+    /** Textes des SMS envoyés au client. */
+    private function smsEnvoyes(): array
+    {
+        return \Illuminate\Support\Facades\Http::recorded()
+            ->each(fn($r) => $this->assertSame('0700000001', $r[0]['To']))
+            ->map(fn($r) => $r[0]['Body'])->all();
+    }
+
+    public static function formulairesDeStatut(): array
+    {
+        return ['liste et fiche' => ['reparations.update'], 'diagnostic' => ['reparations.diagnostic']];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('formulairesDeStatut')]
+    public function test_le_client_recoit_un_sms_quand_l_appareil_est_pret_pour_retrait(string $formulaire): void
+    {
+        $this->activerSms();
+        $this->ouvrirCaisse();
+        $repair  = $this->creerReparation($this->creerStock());
+        $adresse = route($formulaire, $repair->id);
+
+        $this->put($adresse, ['statut_reparation' => 'Prêt pour retrait'])->assertSessionHas('success');
+
+        $sms = $this->smsEnvoyes();
+        $this->assertCount(1, $sms);
+        $this->assertStringContainsString($repair->numeroReparation, $sms[0]);
+        $this->assertStringContainsString('prêt', $sms[0]);
+        $this->assertDatabaseHas('notifications', ['type' => 'reparation_prete', 'entity_id' => $repair->id]);
+
+        // Enregistrer à nouveau la fiche, sans changer le statut, ne renvoie rien.
+        $this->put($adresse, ['statut_reparation' => 'Prêt pour retrait'])->assertSessionHas('success');
+        $this->assertCount(1, $this->smsEnvoyes());
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('formulairesDeStatut')]
+    public function test_le_client_recoit_un_sms_quand_la_reparation_est_terminee(string $formulaire): void
+    {
+        $this->activerSms();
+        $this->ouvrirCaisse();
+        $repair = $this->creerReparation($this->creerStock());
+
+        $this->put(route($formulaire, $repair->id), ['statut_reparation' => 'Terminé'])->assertSessionHas('success');
+
+        $sms = $this->smsEnvoyes();
+        $this->assertCount(1, $sms);
+        $this->assertStringContainsString('est terminée', $sms[0]);
+    }
+
+    public function test_pas_de_sms_de_retrait_pour_un_appareil_mis_en_vente(): void
+    {
+        $this->activerSms();
+        $repair = $this->creerAppareilAbandonne();
+        $this->mettreEnVenteEtTrouverArticle($repair);
+
+        $this->put(route('reparations.update', $repair->id), ['statut_reparation' => 'Prêt pour retrait'])->assertSessionHas('success');
+
+        $this->assertSame([], $this->smsEnvoyes());
+    }
 }
