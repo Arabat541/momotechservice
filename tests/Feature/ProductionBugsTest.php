@@ -523,4 +523,27 @@ class ProductionBugsTest extends TestCase
 
         $this->assertSame('en_attente', $vente->fresh()->statut);
     }
+
+    // ── Accès entre boutiques ───────────────────────────────────────────────
+
+    public function test_le_releve_pdf_d_un_client_est_reserve_a_sa_boutique(): void
+    {
+        // Le filtre par boutique est coupé en console, donc pendant les tests : on l'active ici.
+        (function () { $this->isRunningInConsole = false; })->call($this->app);
+        $autre    = Shop::create(['nom' => 'Autre boutique', 'createdBy' => $this->patron->id]);
+        $ici      = $this->creerRevendeur(solde: 5000);
+        $ailleurs = Client::create([
+            'shopId' => $autre->id, 'nom' => 'Revendeur voisin', 'telephone' => '0700000077',
+            'type' => 'revendeur', 'credit_limite' => 100000, 'solde_credit' => 8000,
+        ]);
+
+        $this->loginAs($this->caissiere);
+        $this->get(route('credits.releve-pdf', $ici->id))->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->get(route('credits.releve-pdf', $ailleurs->id))->assertNotFound();
+
+        // Le patron en « toutes boutiques » garde l'accès à tous les relevés.
+        $this->loginAs($this->patron);
+        $this->withSession(['current_shop_id' => null]);
+        $this->get(route('credits.releve-pdf', $ailleurs->id))->assertOk();
+    }
 }

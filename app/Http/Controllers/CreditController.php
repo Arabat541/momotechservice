@@ -47,8 +47,12 @@ class CreditController extends Controller
         return view('credit.revendeurs', compact('revendeurs', 'filtre'));
     }
 
-    public function relevePdf(Request $request, Client $client)
+    public function relevePdf(Request $request, string $client)
     {
+        // Pas de « Client $client » ici : Laravel chargerait le client avant que la boutique
+        // soit connue, donc sans le filtre par boutique.
+        $client = Client::findOrFail($client);
+
         $debut = $request->query('debut', Carbon::now()->startOfMonth()->toDateString());
         $fin   = $request->query('fin', Carbon::now()->toDateString());
 
