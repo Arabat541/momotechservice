@@ -546,4 +546,23 @@ class ProductionBugsTest extends TestCase
         $this->withSession(['current_shop_id' => null]);
         $this->get(route('credits.releve-pdf', $ailleurs->id))->assertOk();
     }
+
+    // ── Page des ventes ─────────────────────────────────────────────────────
+
+    public function test_la_page_des_ventes_ne_charge_pas_les_reparations(): void
+    {
+        $stock = $this->creerStock();
+        Sale::create([
+            'shopId' => $this->shop->id, 'stockId' => $stock->id, 'nom' => 'Écran', 'client' => 'Awa', 'quantite' => 1,
+            'prixVente' => 7000, 'total' => 7000, 'montant_paye' => 7000, 'statut' => 'soldee', 'date' => now(),
+        ]);
+        $this->loginAs($this->caissiere);
+        $requetes = [];
+        DB::listen(function ($q) use (&$requetes) { $requetes[] = $q->sql; });
+
+        $this->get(route('article'))->assertOk()->assertSee('Écran')->assertSee('Awa');
+
+        $this->assertNotEmpty(preg_grep('/from `sale`/i', $requetes));
+        $this->assertSame([], array_values(preg_grep('/from `repairs`/', $requetes)));
+    }
 }

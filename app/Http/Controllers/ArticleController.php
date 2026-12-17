@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Client;
-use App\Models\Repair;
 use App\Models\Sale;
 use App\Models\SalePayment;
 use App\Models\Settings;
@@ -41,30 +40,9 @@ class ArticleController extends Controller
 
         $ventes = Sale::with('client')->orderByDesc('date')->paginate(30);
 
-        $sortiesRechange = [];
-        $repairs = Repair::where('pieces_rechange_utilisees', '!=', '[]')
-            ->where('pieces_rechange_utilisees', '!=', '')
-            ->orderByDesc('date_mise_en_reparation')
-            ->get();
-
-        foreach ($repairs as $repair) {
-            $pieces = $repair->pieces_rechange_utilisees;
-            if (is_array($pieces)) {
-                foreach ($pieces as $piece) {
-                    $sortiesRechange[] = [
-                        'nom'      => $piece['nom'] ?? '',
-                        'quantite' => $piece['quantiteUtilisee'] ?? 1,
-                        'client'   => $repair->numeroReparation ?? '-',
-                        'type'     => 'Pièce de réchange',
-                        'date'     => $repair->date_mise_en_reparation,
-                    ];
-                }
-            }
-        }
-
         $revendeurs = Client::where('type', 'revendeur')->orderBy('nom')->get();
 
-        return view('dashboard.article', compact('stocks', 'ventes', 'sortiesRechange', 'revendeurs'));
+        return view('dashboard.article', compact('stocks', 'ventes', 'revendeurs'));
     }
 
     public function vendre(Request $request)
