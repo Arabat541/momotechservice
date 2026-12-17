@@ -9,6 +9,7 @@ use App\Models\Supplier;
 use App\Services\PurchaseOrderService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class PurchaseOrderController extends Controller
 {
@@ -59,7 +60,7 @@ class PurchaseOrderController extends Controller
         $user   = $request->attributes->get('user');
 
         $validated = $request->validate([
-            'supplier_id'                   => ['required', 'string', 'exists:suppliers,id'],
+            'supplier_id'                   => ['required', 'string', Rule::exists('suppliers', 'id')->where('shopId', $shopId)],
             'date_commande'                 => ['required', 'date'],
             'date_livraison_prevue'         => ['nullable', 'date', 'after_or_equal:date_commande'],
             'notes'                         => ['nullable', 'string', 'max:1000'],
@@ -67,7 +68,7 @@ class PurchaseOrderController extends Controller
             'lignes.*.designation'          => ['required', 'string', 'max:255'],
             'lignes.*.quantite_commandee'   => ['required', 'integer', 'min:1'],
             'lignes.*.prix_unitaire_estime' => ['nullable', 'numeric', 'min:0'],
-            'lignes.*.stock_id'             => ['nullable', 'exists:stocks,id'],
+            'lignes.*.stock_id'             => ['nullable', Rule::exists('stocks', 'id')->where('shopId', $shopId)],
         ]);
 
         try {

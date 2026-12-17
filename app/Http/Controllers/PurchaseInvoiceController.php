@@ -8,6 +8,7 @@ use App\Models\Stock;
 use App\Models\Supplier;
 use App\Services\PurchaseInvoiceService;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class PurchaseInvoiceController extends Controller
 {
@@ -66,7 +67,7 @@ class PurchaseInvoiceController extends Controller
         $user   = $request->attributes->get('user');
 
         $validated = $request->validate([
-            'supplier_id'          => ['required', 'string', 'exists:suppliers,id'],
+            'supplier_id'          => ['required', 'string', Rule::exists('suppliers', 'id')->where('shopId', $shopId)],
             'date_facture'         => ['required', 'date'],
             'date_echeance'        => ['nullable', 'date', 'after_or_equal:date_facture'],
             'notes'                => ['nullable', 'string', 'max:1000'],
@@ -74,7 +75,7 @@ class PurchaseInvoiceController extends Controller
             'lignes.*.designation' => ['required', 'string', 'max:255'],
             'lignes.*.quantite'    => ['required', 'integer', 'min:1'],
             'lignes.*.prix_unitaire' => ['required', 'numeric', 'min:0'],
-            'lignes.*.stock_id'    => ['nullable', 'exists:stocks,id'],
+            'lignes.*.stock_id'    => ['nullable', Rule::exists('stocks', 'id')->where('shopId', $shopId)],
             'lignes.*.reappro_id'  => ['nullable', 'string'],
         ]);
 

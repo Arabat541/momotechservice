@@ -113,6 +113,8 @@ class PurchaseOrderTest extends TestCase
         $premier  = $this->creerBon();
         $boutique = Shop::create(['nom' => 'Boutique B', 'createdBy' => $this->patron->id]);
         $this->choisirBoutique($boutique->id);
+        $this->supplier = Supplier::create(['shopId' => $boutique->id, 'nom' => 'Fournisseur BC']);
+        $this->stock    = tap($this->stock->replicate()->fill(['shopId' => $boutique->id]))->save();
 
         $second = $this->creerBon();
 

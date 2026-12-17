@@ -14,6 +14,7 @@ use App\Services\SaleService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use App\Traits\PdfHelperTrait;
 use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
@@ -195,7 +196,7 @@ class ArticleController extends Controller
 
         $validated = $request->validate([
             'client'                  => 'nullable|string|max:150',
-            'client_id'               => 'nullable|string|max:30|exists:clients,id',
+            'client_id'               => ['nullable', 'string', 'max:30', Rule::exists('clients', 'id')->where('shopId', $vente->shopId)],
             'quantite'                => 'required|integer|min:1|max:9999',
             'prixVente'               => 'required|numeric|min:0|max:99999999',
             'mode_paiement'           => 'required|in:comptant,credit',

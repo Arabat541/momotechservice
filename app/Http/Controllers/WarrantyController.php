@@ -87,7 +87,9 @@ class WarrantyController extends Controller
     public function print(string $id)
     {
         $warranty = Warranty::with(['client', 'sale.stock'])->findOrFail($id);
-        return view('warranties.print', compact('warranty'));
+        $settings = Settings::withoutGlobalScopes()->where('shopId', $warranty->shopId)->first();
+
+        return view('warranties.print', compact('warranty', 'settings'));
     }
 
     public function exportPdf(Request $request)
