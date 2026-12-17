@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\CashSession;
 use App\Models\Client;
 use App\Models\Sale;
 use App\Models\Stock;
@@ -87,10 +88,13 @@ class SaleService
      *
      * Ce que le client a déjà versé (acompte, ou remboursement de cette dette) lui est
      * rendu en espèces. L'avoir n'efface donc que la dette restante, jamais d'autres dettes.
+     *
+     * @param CashSession|null $caisse Caisse ouverte d'où sort l'argent rendu.
+     * @throws \DomainException S'il faut rendre de l'argent alors que la caisse est fermée.
      */
-    public function annuler(Sale $vente, string $userId): float
+    public function annuler(Sale $vente, string $userId, ?CashSession $caisse = null): float
     {
-        return DB::transaction(function () use ($vente, $userId) {
+        return DB::transaction(function () use ($vente, $userId, $caisse) {
             $stock = Stock::withoutGlobalScopes()->find($vente->stockId);
             if ($stock) {
                 $stock->increment('quantite', $vente->quantite);
@@ -111,6 +115,22 @@ class SaleService
                         }
                         $this->creditService->enregistrerAvoir($client, $avoir, $userId, $notes);
                     }
+                }
+            }
+
+            if ($aRendre > 0) {
+                if (!$caisse) {
+                    throw new \DomainException('La caisse doit être ouverte : ' . number_format($aRendre, 0, ',', ' ') . ' F sont à rendre au client.');
+                }
+
+                // Acompte reçu dans cette même caisse : supprimer la vente suffit à le décompter.
+                $sortie = $aRendre - ($vente->cash_session_id === $caisse->id ? $vente->montant_paye : 0);
+                if ($sortie > 0) {
+                    $caisse->refunds()->create([
+                        'montant'    => $sortie,
+                        'motif'      => "Annulation vente {$vente->numeroVente} — {$vente->nom}",
+                        'created_by' => $userId,
+                    ]);
                 }
             }
 

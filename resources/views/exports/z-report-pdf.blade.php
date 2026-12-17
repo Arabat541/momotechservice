@@ -42,7 +42,7 @@ $session = $report['session'];
         <tr class="recap-row"><td>Heure ouverture</td><td class="right">{{ $pdfOpened->format('H\hi') }}</td></tr>
         @endif
         @if($pdfClosed)
-        <tr class="recap-row"><td>Heure fermeture</td><td class="right">{{ $pdfClosed->format('H\hi') }}@if($pdfDuree) — {{ $pdfDuree->h }}h{{ str_pad($pdfDuree->i, 2, '0', STR_PAD_LEFT) }} de service@endif</td></tr>
+        <tr class="recap-row"><td>Heure fermeture</td><td class="right">{{ $pdfClosed->format('H\hi') }}@if($pdfDuree) — {{ $pdfDuree->h }}h{{ str_pad($pdfDuree->i, 2, '0', STR_PAD_LEFT) }} de service @endif</td></tr>
         @endif
         <tr class="recap-row"><td>Caissier(e)</td><td class="right">{{ optional($session->user)->prenom }} {{ optional($session->user)->nom }}</td></tr>
         <tr class="recap-row"><td>Statut</td><td class="right">{{ $session->statut === 'fermee' ? 'Clôturée' : 'Ouverte' }}</td></tr>
@@ -66,6 +66,7 @@ $session = $report['session'];
     <tbody>
         <tr class="recap-row"><td>Nombre de ventes</td><td class="right">{{ $report['nb_ventes_credit'] }}</td></tr>
         <tr class="recap-row"><td>Total crédit accordé</td><td class="right" style="color:#ea580c;">{{ number_format($report['total_ventes_credit'], 0, ',', ' ') }} F</td></tr>
+        <tr class="recap-row"><td>Acomptes encaissés</td><td class="right" style="font-weight:700; color:#16a34a;">{{ number_format($report['total_acomptes'], 0, ',', ' ') }} F</td></tr>
     </tbody>
 </table>
 
@@ -85,7 +86,8 @@ $session = $report['session'];
     <thead><tr><th>Libellé</th><th class="right">Montant (F)</th></tr></thead>
     <tbody>
         <tr class="recap-row"><td>Fonds à l'ouverture</td><td class="right">{{ number_format($report['montant_ouverture'], 0, ',', ' ') }}</td></tr>
-        <tr class="recap-row"><td>Total encaissé (ventes comptant + réparations)</td><td class="right" style="color:#16a34a; font-weight:700;">{{ number_format($report['total_encaisse'], 0, ',', ' ') }}</td></tr>
+        <tr class="recap-row"><td>Total encaissé (ventes comptant + acomptes + réparations)</td><td class="right" style="color:#16a34a; font-weight:700;">{{ number_format($report['total_encaisse'], 0, ',', ' ') }}</td></tr>
+        <tr class="recap-row"><td>Espèces rendues (ventes annulées)</td><td class="right" style="color:#b91c1c;">{{ $report['total_rendu'] > 0 ? '−' : '' }}{{ number_format($report['total_rendu'], 0, ',', ' ') }}</td></tr>
         <tr class="recap-row"><td>Attendu en caisse</td><td class="right" style="font-weight:700;">{{ number_format($report['montant_fermeture_attendu'] ?? 0, 0, ',', ' ') }}</td></tr>
         <tr class="recap-row"><td>Réel compté</td><td class="right" style="font-weight:700;">{{ number_format($report['montant_fermeture_reel'] ?? 0, 0, ',', ' ') }}</td></tr>
     </tbody>

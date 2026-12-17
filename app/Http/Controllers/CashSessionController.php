@@ -74,29 +74,33 @@ class CashSessionController extends Controller
             abort(403, 'Accès refusé à ce rapport de caisse.');
         }
 
-        $ventesComptant    = $session->sales->where('mode_paiement', 'comptant');
-        $ventesCredit      = $session->sales->where('mode_paiement', 'credit');
-
-        $repairPayments    = RepairPayment::where('cash_session_id', $session->id)->get();
-        $totalRepairs      = $repairPayments->sum('montant');
-        $nbRepairPayments  = $repairPayments->count();
-
-        $report = [
-            'session'                  => $session,
-            'nb_ventes_comptant'       => $ventesComptant->count(),
-            'total_ventes_comptant'    => $ventesComptant->sum('montant_paye'),
-            'nb_ventes_credit'         => $ventesCredit->count(),
-            'total_ventes_credit'      => $ventesCredit->sum('total'),
-            'nb_paiements_reparations' => $nbRepairPayments,
-            'total_paiements_reparations' => $totalRepairs,
-            'total_encaisse'           => $ventesComptant->sum('montant_paye') + $totalRepairs,
-            'montant_ouverture'        => $session->montant_ouverture,
-            'montant_fermeture_attendu'=> $session->montant_fermeture_attendu,
-            'montant_fermeture_reel'   => $session->montant_fermeture_reel,
-            'ecart'                    => $session->ecart,
-        ];
+        $report = $this->buildZReport($session);
 
         return view('cash-sessions.z-report', compact('report'));
+    }
+
+    private function buildZReport(CashSession $session): array
+    {
+        $ventesComptant = $session->sales->where('mode_paiement', 'comptant');
+        $ventesCredit   = $session->sales->where('mode_paiement', 'credit');
+        $repairPayments = RepairPayment::where('cash_session_id', $session->id)->get();
+
+        return [
+            'session'                     => $session,
+            'nb_ventes_comptant'          => $ventesComptant->count(),
+            'total_ventes_comptant'       => $ventesComptant->sum('montant_paye'),
+            'nb_ventes_credit'            => $ventesCredit->count(),
+            'total_ventes_credit'         => $ventesCredit->sum('total'),
+            'total_acomptes'              => $ventesCredit->sum('montant_paye'),
+            'nb_paiements_reparations'    => $repairPayments->count(),
+            'total_paiements_reparations' => $repairPayments->sum('montant'),
+            'total_encaisse'              => $session->sales->sum('montant_paye') + $repairPayments->sum('montant'),
+            'total_rendu'                 => $session->refunds->sum('montant'),
+            'montant_ouverture'           => $session->montant_ouverture,
+            'montant_fermeture_attendu'   => $session->montant_fermeture_attendu,
+            'montant_fermeture_reel'      => $session->montant_fermeture_reel,
+            'ecart'                       => $session->ecart,
+        ];
     }
 
     public function exportZReportPdf(Request $request, string $id)
@@ -111,27 +115,7 @@ class CashSessionController extends Controller
             abort(403);
         }
 
-        $ventesComptant   = $session->sales->where('mode_paiement', 'comptant');
-        $ventesCredit     = $session->sales->where('mode_paiement', 'credit');
-
-        $repairPayments   = RepairPayment::where('cash_session_id', $session->id)->get();
-        $totalRepairs     = $repairPayments->sum('montant');
-        $nbRepairPayments = $repairPayments->count();
-
-        $report = [
-            'session'                     => $session,
-            'nb_ventes_comptant'          => $ventesComptant->count(),
-            'total_ventes_comptant'       => $ventesComptant->sum('montant_paye'),
-            'nb_ventes_credit'            => $ventesCredit->count(),
-            'total_ventes_credit'         => $ventesCredit->sum('total'),
-            'nb_paiements_reparations'    => $nbRepairPayments,
-            'total_paiements_reparations' => $totalRepairs,
-            'total_encaisse'              => $ventesComptant->sum('montant_paye') + $totalRepairs,
-            'montant_ouverture'           => $session->montant_ouverture,
-            'montant_fermeture_attendu'   => $session->montant_fermeture_attendu,
-            'montant_fermeture_reel'      => $session->montant_fermeture_reel,
-            'ecart'                       => $session->ecart,
-        ];
+        $report = $this->buildZReport($session);
 
         $companyInfo = $this->getCompanyInfo($session->shopId);
         $logoBase64  = $this->getLogoBase64();

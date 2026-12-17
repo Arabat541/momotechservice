@@ -49,6 +49,11 @@ class CashSession extends BaseModel
         return $this->hasMany(Invoice::class, 'cash_session_id');
     }
 
+    public function refunds()
+    {
+        return $this->hasMany(CashRefund::class, 'cash_session_id');
+    }
+
     public function isOuverte(): bool
     {
         return $this->statut === 'ouverte';

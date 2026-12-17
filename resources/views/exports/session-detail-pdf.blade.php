@@ -78,6 +78,19 @@ $sessionDate = \Carbon\Carbon::parse($session->date)->format('d/m/Y');
     </tfoot>
 </table>
 
+{{-- Espèces rendues --}}
+@if($session->refunds->isNotEmpty())
+<h3>Espèces rendues ({{ $session->refunds->count() }})</h3>
+<table>
+    <thead><tr><th>Motif</th><th class="right">Montant (F)</th></tr></thead>
+    <tbody>
+        @foreach($session->refunds as $refund)
+        <tr><td>{{ $refund->motif }}</td><td class="right" style="color:#b91c1c;">−{{ number_format($refund->montant, 0, ',', ' ') }}</td></tr>
+        @endforeach
+    </tbody>
+</table>
+@endif
+
 {{-- Table factures --}}
 <h3>Factures réparations ({{ $session->invoices->count() }})</h3>
 <table>

@@ -128,6 +128,29 @@
     </div>
     @endif
 
+    {{-- Espèces rendues --}}
+    @if($session->refunds->isNotEmpty())
+    <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+        <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
+            <h2 class="font-semibold text-gray-900">Espèces rendues ({{ $session->refunds->count() }})</h2>
+            <span class="text-sm font-medium text-red-600">
+                Total : −{{ number_format($session->refunds->sum('montant'), 0, ',', ' ') }} F
+            </span>
+        </div>
+        <table class="w-full">
+            <tbody class="divide-y divide-gray-100">
+                @foreach($session->refunds as $refund)
+                <tr class="hover:bg-gray-50">
+                    <td class="px-6 py-3 text-sm text-gray-500">{{ $refund->created_at->format('H\hi') }}</td>
+                    <td class="px-6 py-3 text-sm text-gray-800">{{ $refund->motif }}</td>
+                    <td class="px-6 py-3 text-right text-sm font-medium text-red-600">−{{ number_format($refund->montant, 0, ',', ' ') }} F</td>
+                </tr>
+                @endforeach
+            </tbody>
+        </table>
+    </div>
+    @endif
+
     {{-- Factures réparations --}}
     @if($session->invoices && $session->invoices->count() > 0)
     <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">

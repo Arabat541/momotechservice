@@ -73,6 +73,10 @@
                 <td class="px-4 py-2 border border-gray-300">Valeur totale accordée</td>
                 <td class="px-4 py-2 border border-gray-300 text-right">{{ number_format($report['total_ventes_credit'], 0, ',', ' ') }} F</td>
             </tr>
+            <tr>
+                <td class="px-4 py-2 border border-gray-300">Acomptes encaissés</td>
+                <td class="px-4 py-2 border border-gray-300 text-right">{{ number_format($report['total_acomptes'], 0, ',', ' ') }} F</td>
+            </tr>
         </tbody>
     </table>
 
@@ -110,6 +114,10 @@
             <tr class="border-b border-gray-200">
                 <td class="px-4 py-2 border border-gray-300 font-semibold text-lg">Total encaissé</td>
                 <td class="px-4 py-2 border border-gray-300 text-right font-bold text-lg text-blue-700">{{ number_format($report['total_encaisse'], 0, ',', ' ') }} F</td>
+            </tr>
+            <tr class="border-b border-gray-200">
+                <td class="px-4 py-2 border border-gray-300">Espèces rendues (ventes annulées)</td>
+                <td class="px-4 py-2 border border-gray-300 text-right">{{ $report['total_rendu'] > 0 ? '−' : '' }}{{ number_format($report['total_rendu'], 0, ',', ' ') }} F</td>
             </tr>
             <tr class="border-b border-gray-200">
                 <td class="px-4 py-2 border border-gray-300">Montant attendu en caisse</td>

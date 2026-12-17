@@ -71,15 +71,16 @@ class CashSessionService
 
     private function calculerMontantAttendu(CashSession $session): float
     {
-        $totalVentes = $session->sales()
-            ->where('mode_paiement', 'comptant')
-            ->sum('montant_paye');
+        // Ventes au comptant et acomptes des ventes à crédit.
+        $totalVentes = $session->sales()->sum('montant_paye');
 
         // Paiements de réparations directement imputés à cette session via repair_payments.cash_session_id.
         // Couvre les paiements à la création, les acomptes et les soldes — quelle que soit la session
         // d'ouverture de la réparation.
         $totalRepairPayments = RepairPayment::where('cash_session_id', $session->id)->sum('montant');
 
-        return $session->montant_ouverture + $totalVentes + $totalRepairPayments;
+        $totalRendu = $session->refunds()->sum('montant');
+
+        return $session->montant_ouverture + $totalVentes + $totalRepairPayments - $totalRendu;
     }
 }

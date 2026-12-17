@@ -150,7 +150,15 @@ class ArticleController extends Controller
         $shopId = $request->attributes->get('shopId');
         $vente  = Sale::where('id', $id)->where('shopId', $shopId)->firstOrFail();
 
-        $aRendre = $this->saleService->annuler($vente, $request->attributes->get('user')->id);
+        try {
+            $aRendre = $this->saleService->annuler(
+                $vente,
+                $request->attributes->get('user')->id,
+                $this->cashSessionService->sessionOuverte($shopId),
+            );
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
         $message = 'Vente annulée, stock restauré.';
         if ($aRendre > 0) {

@@ -11,6 +11,7 @@ use App\Models\Shop;
 use App\Models\Stock;
 use App\Models\StockTransfer;
 use App\Models\User;
+use App\Services\CashSessionService;
 use App\Services\CreditService;
 use App\Services\SaleService;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -71,11 +72,11 @@ class ProductionBugsTest extends TestCase
         ]);
     }
 
-    private function ouvrirCaisse(): void
+    private function ouvrirCaisse(float $ouverture = 0, int $ilYaJours = 0): CashSession
     {
-        CashSession::create([
+        return CashSession::create([
             'shopId' => $this->shop->id, 'userId' => $this->caissiere->id,
-            'date' => now()->toDateString(), 'montant_ouverture' => 0, 'statut' => 'ouverte',
+            'date' => now()->subDays($ilYaJours)->toDateString(), 'montant_ouverture' => $ouverture, 'statut' => 'ouverte',
         ]);
     }
 
@@ -174,6 +175,7 @@ class ProductionBugsTest extends TestCase
         );
         // 10000 dus, dont 7000 déjà remboursés : il reste 3000 à effacer.
         app(CreditService::class)->enregistrerRemboursement($client->fresh(), 7000, $this->caissiere->id);
+        $this->ouvrirCaisse();
         $this->loginAs($this->caissiere);
 
         $this->delete(route('article.annuler', $vente->id))->assertSessionHas('success');
@@ -193,6 +195,80 @@ class ProductionBugsTest extends TestCase
         foreach ([route('credit.index'), route('clients.show', $client->id)] as $url) {
             $this->get($url)->assertOk()->assertSeeText('Avoir')->assertDontSeeText('Remboursement');
         }
+    }
+
+    // ── 2 bis. Acomptes et caisse ───────────────────────────────────────────
+
+    private function vendreAvecAcompte(CashSession $caisse, float $acompte = 4000): Sale
+    {
+        return app(SaleService::class)->vendre(
+            $this->creerStock(), 2, $this->shop->id, $this->caissiere->id, $this->creerRevendeur(),
+            $caisse->id, 'credit', $acompte,
+        );
+    }
+
+    private function fermerCaisse(CashSession $caisse, float $compte): CashSession
+    {
+        return app(CashSessionService::class)->fermer($caisse, $compte);
+    }
+
+    public function test_la_caisse_compte_l_acompte_d_une_vente_a_credit(): void
+    {
+        $caisse = $this->ouvrirCaisse(1000);
+        $this->vendreAvecAcompte($caisse);
+
+        $this->assertEquals(0, $this->fermerCaisse($caisse, 5000)->ecart);
+    }
+
+    public function test_acompte_rendu_dans_une_autre_session_sort_de_la_caisse_du_jour(): void
+    {
+        $hier  = $this->ouvrirCaisse(1000, ilYaJours: 1);
+        $vente = $this->vendreAvecAcompte($hier);
+        $this->fermerCaisse($hier, 5000);
+        $caisse = $this->ouvrirCaisse(10000);
+        $this->loginAs($this->caissiere);
+
+        $this->delete(route('article.annuler', $vente->id))->assertSessionHas('success');
+
+        $rendu = $caisse->refunds()->sole();
+        $this->assertEquals(4000, $rendu->montant);
+        $this->assertSame($this->caissiere->id, $rendu->created_by);
+        $this->assertStringContainsString($vente->numeroVente, $rendu->motif);
+        $this->assertEquals(0, $this->fermerCaisse($caisse, 6000)->ecart);
+        $this->assertEquals(5000, $hier->fresh()->montant_fermeture_attendu);
+
+        $this->get(route('caisse.show', $caisse->id))->assertOk()->assertSee($vente->numeroVente);
+        $this->get(route('caisse.z-report', $caisse->id))->assertOk()
+            ->assertSeeInOrder(['Espèces rendues', '4 000 F', 'Montant attendu en caisse', '6 000 F']);
+        $this->get(route('caisse.z-report', $hier->id))->assertOk();
+        $this->get(route('caisse.z-report.pdf', $caisse->id))->assertOk();
+        $this->get(route('caisse.detail.pdf', $caisse->id))->assertOk();
+    }
+
+    public function test_acompte_rendu_dans_la_meme_session_ne_change_pas_la_caisse(): void
+    {
+        $caisse = $this->ouvrirCaisse(1000);
+        $vente  = $this->vendreAvecAcompte($caisse);
+        $this->loginAs($this->caissiere);
+
+        $this->delete(route('article.annuler', $vente->id))->assertSessionHas('success');
+
+        $this->assertSame(0, $caisse->refunds()->count());
+        $this->assertEquals(0, $this->fermerCaisse($caisse, 1000)->ecart);
+    }
+
+    public function test_rendre_un_acompte_exige_une_caisse_ouverte(): void
+    {
+        $hier  = $this->ouvrirCaisse(1000, ilYaJours: 1);
+        $vente = $this->vendreAvecAcompte($hier);
+        $this->fermerCaisse($hier, 5000);
+        $this->loginAs($this->caissiere);
+
+        $this->delete(route('article.annuler', $vente->id))->assertRedirect()->assertSessionHas('error');
+
+        $this->assertNotNull($vente->fresh());
+        $this->assertSame(8, Stock::find($vente->stockId)->quantite);
+        $this->assertEquals(10000, Client::find($vente->client_id)->solde_credit);
     }
 
     // ── 3. Suppression d'un article transféré ───────────────────────────────
