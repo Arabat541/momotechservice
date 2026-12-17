@@ -61,13 +61,13 @@
                 <tr class="hover:bg-gray-50">
                     <td class="px-6 py-3 text-sm text-gray-600">{{ optional($line->stock)->nom ?? '—' }}</td>
                     <td class="px-6 py-3 text-sm text-gray-800">{{ $line->designation }}</td>
-                    <td class="px-6 py-3 text-right text-sm">{{ $line->quantite }}</td>
-                    <td class="px-6 py-3 text-right text-sm {{ $line->quantite_recue < $line->quantite ? 'text-orange-600' : 'text-green-600' }}">
+                    <td class="px-6 py-3 text-right text-sm">{{ $line->quantite_commandee }}</td>
+                    <td class="px-6 py-3 text-right text-sm {{ $line->resteARecevoir() > 0 ? 'text-orange-600' : 'text-green-600' }}">
                         {{ $line->quantite_recue ?? 0 }}
                     </td>
-                    <td class="px-6 py-3 text-right text-sm">{{ $line->prix_unitaire ? number_format($line->prix_unitaire, 0, ',', ' ') . ' F' : '—' }}</td>
+                    <td class="px-6 py-3 text-right text-sm">{{ $line->prix_unitaire_estime ? number_format($line->prix_unitaire_estime, 0, ',', ' ') . ' F' : '—' }}</td>
                     <td class="px-6 py-3 text-right text-sm font-medium">
-                        {{ $line->prix_unitaire ? number_format($line->quantite * $line->prix_unitaire, 0, ',', ' ') . ' F' : '—' }}
+                        {{ $line->prix_unitaire_estime ? number_format($line->total_estime, 0, ',', ' ') . ' F' : '—' }}
                     </td>
                 </tr>
                 @endforeach

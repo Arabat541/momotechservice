@@ -297,6 +297,8 @@ Route::middleware(['auth.jwt', 'shop'])->prefix('dashboard')->group(function () 
         Route::get('/bons-commande', [PurchaseOrderController::class, 'index'])->name('purchase-orders.index');
         Route::get('/bons-commande/create', [PurchaseOrderController::class, 'create'])->name('purchase-orders.create');
         Route::post('/bons-commande', [PurchaseOrderController::class, 'store'])->name('purchase-orders.store');
+        // Avant /{id}, sinon « export-pdf » est pris pour un identifiant → 404.
+        Route::get('/bons-commande/export-pdf', [PurchaseOrderController::class, 'exportPdf'])->name('purchase-orders.export.pdf');
         Route::get('/bons-commande/{id}', [PurchaseOrderController::class, 'show'])->name('purchase-orders.show');
         Route::post('/bons-commande/{id}/envoyer', [PurchaseOrderController::class, 'envoyer'])->name('purchase-orders.envoyer');
         Route::post('/bons-commande/{id}/reception', [PurchaseOrderController::class, 'reception'])->name('purchase-orders.reception');
@@ -380,7 +382,6 @@ Route::middleware(['auth.jwt', 'shop'])->prefix('dashboard')->group(function () 
     Route::middleware(['role:patron'])->group(function () {
         Route::get('/export-pdf/{module}', [ExportController::class, 'exportPdf'])->name('export.pdf')
             ->where('module', 'credits|factures-fournisseurs|inventaires|transferts');
-        Route::get('/bons-commande/export-pdf', [PurchaseOrderController::class, 'exportPdf'])->name('purchase-orders.export.pdf');
         Route::get('/fournisseurs/{id}/export-pdf', [SupplierController::class, 'exportPdf'])->name('fournisseurs.fiche.pdf');
     });
 

@@ -49,10 +49,10 @@
             @foreach($order->lines as $line)
             <tr>
                 <td class="px-3 py-2 border border-gray-200">{{ $line->designation }}</td>
-                <td class="px-3 py-2 border border-gray-200 text-right">{{ $line->quantite }}</td>
-                <td class="px-3 py-2 border border-gray-200 text-right">{{ $line->prix_unitaire ? number_format($line->prix_unitaire, 0, ',', ' ') . ' F' : '—' }}</td>
+                <td class="px-3 py-2 border border-gray-200 text-right">{{ $line->quantite_commandee }}</td>
+                <td class="px-3 py-2 border border-gray-200 text-right">{{ $line->prix_unitaire_estime ? number_format($line->prix_unitaire_estime, 0, ',', ' ') . ' F' : '—' }}</td>
                 <td class="px-3 py-2 border border-gray-200 text-right font-medium">
-                    {{ $line->prix_unitaire ? number_format($line->quantite * $line->prix_unitaire, 0, ',', ' ') . ' F' : '—' }}
+                    {{ $line->prix_unitaire_estime ? number_format($line->total_estime, 0, ',', ' ') . ' F' : '—' }}
                 </td>
             </tr>
             @endforeach

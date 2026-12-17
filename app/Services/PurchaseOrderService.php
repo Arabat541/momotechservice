@@ -19,7 +19,7 @@ class PurchaseOrderService
             $total = array_sum(array_column($lines, 'total_estime'));
 
             $order = PurchaseOrder::create([
-                'numero'                 => $this->genererNumero($shopId),
+                'numero'                 => $this->genererNumero(),
                 'shopId'                 => $shopId,
                 'supplier_id'            => $validated['supplier_id'],
                 'statut'                 => 'brouillon',
@@ -121,13 +121,14 @@ class PurchaseOrderService
         return $result;
     }
 
-    private function genererNumero(string $shopId): string
+    private function genererNumero(): string
     {
         $annee = now()->format('Y');
         $mois  = now()->format('m');
 
+        // Une seule suite pour toutes les boutiques : le numéro est unique en base
+        // et ne contient pas d'identifiant boutique.
         $lastNum = PurchaseOrder::withoutGlobalScopes()
-            ->where('shopId', $shopId)
             ->whereYear('created_at', $annee)
             ->whereMonth('created_at', $mois)
             ->lockForUpdate()

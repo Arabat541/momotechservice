@@ -40,6 +40,11 @@ class PurchaseOrderController extends Controller
 
     public function create(Request $request)
     {
+        if (!$request->attributes->get('shopId')) {
+            return redirect()->route('purchase-orders.index')
+                ->with('error', 'Choisissez d\'abord une boutique pour créer un bon de commande.');
+        }
+
         $suppliers = Supplier::where('actif', true)->orderBy('nom')->get();
         $stocks    = Stock::where('seuil_alerte', '>', 0)
             ->orderByRaw('quantite - seuil_alerte ASC')
