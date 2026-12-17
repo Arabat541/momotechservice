@@ -72,10 +72,10 @@
         </div>
         @endif
 
-        @if($warranty->notes_utilisation)
+        @if($warranty->notes)
         <div class="border-t border-gray-100 pt-4">
             <div class="text-xs text-gray-500 uppercase tracking-wide mb-1">Notes d'utilisation</div>
-            <p class="text-sm text-gray-700">{{ $warranty->notes_utilisation }}</p>
+            <p class="text-sm text-gray-700">{{ $warranty->notes }}</p>
         </div>
         @endif
     </div>

@@ -10,6 +10,7 @@ use App\Models\Stock;
 use App\Services\CashSessionService;
 use App\Services\CreditService;
 use App\Services\SaleService;
+use App\Services\WarrantyService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -28,6 +29,7 @@ class ArticleController extends Controller
         private SaleService $saleService,
         private CashSessionService $cashSessionService,
         private CreditService $creditService,
+        private WarrantyService $warrantyService,
     ) {}
 
     public function index(Request $request)
@@ -41,11 +43,14 @@ class ArticleController extends Controller
         }
         $stocks = $stockQuery->get();
 
-        $ventes = Sale::with('client')->orderByDesc('date')->paginate(30);
+        $ventes = Sale::with(['client', 'stock', 'warranties'])->orderByDesc('date')->paginate(30);
 
         $revendeurs = Client::where('type', 'revendeur')->orderBy('nom')->get();
 
-        return view('dashboard.article', compact('stocks', 'ventes', 'revendeurs'));
+        $regle = Settings::garantiePiece($shopId);
+        $ventesGarantissables = $ventes->filter(fn($v) => $this->warrantyService->estPossible($v, $regle))->pluck('id')->all();
+
+        return view('dashboard.article', compact('stocks', 'ventes', 'revendeurs', 'ventesGarantissables'));
     }
 
     public function vendre(Request $request)

@@ -78,14 +78,34 @@
             <form action="{{ route('parametres.update') }}" method="POST" class="space-y-4">
                 @csrf
                 <div>
-                    <label class="block text-sm font-medium text-slate-600 mb-1">Durée de garantie (jours)</label>
+                    <label class="block text-sm font-medium text-slate-600 mb-1">Réparations : durée de garantie (jours)</label>
                     <input type="number" name="duree_garantie" value="{{ $settings->warranty['duree'] ?? '7' }}"
                            class="w-full px-4 py-2 border-slate-300 rounded-lg border focus:ring-2 focus:ring-green-500 no-spinner">
                 </div>
                 <div>
-                    <label class="block text-sm font-medium text-slate-600 mb-1">Message de garantie</label>
+                    <label class="block text-sm font-medium text-slate-600 mb-1">Réparations : message de garantie</label>
                     <textarea name="message_garantie" rows="3"
                               class="w-full px-4 py-2 border-slate-300 rounded-lg border focus:ring-2 focus:ring-green-500">{{ $settings->warranty['conditions'] ?? '' }}</textarea>
+                </div>
+
+                @php $piece = \App\Models\Settings::garantiePiece($settings->shopId); @endphp
+                <div class="border-t border-slate-200 pt-4">
+                    <label class="block text-sm font-medium text-slate-600 mb-1">Pièces vendues : durée de garantie (jours)</label>
+                    <input type="number" name="duree_garantie_piece" value="{{ $piece['duree'] }}" min="0" max="3650" required
+                           class="w-full px-4 py-2 border-slate-300 rounded-lg border focus:ring-2 focus:ring-green-500 no-spinner">
+                    <p class="text-xs text-slate-500 mt-1">0 = pas de garantie. Les garanties déjà créées ne changent pas.</p>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-600 mb-1">Pièces vendues : la garantie commence</label>
+                    <select name="depart_garantie_piece" class="w-full px-4 py-2 border-slate-300 rounded-lg border focus:ring-2 focus:ring-green-500">
+                        <option value="vente" @selected($piece['depart'] === 'vente')>le jour de la vente</option>
+                        <option value="creation" @selected($piece['depart'] === 'creation')>le jour où la garantie est créée</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-600 mb-1">Pièces vendues : conditions</label>
+                    <textarea name="conditions_garantie_piece" rows="2" maxlength="500" placeholder="Ex : hors casse, défaut de fabrication uniquement"
+                              class="w-full px-4 py-2 border-slate-300 rounded-lg border focus:ring-2 focus:ring-green-500">{{ $piece['conditions'] }}</textarea>
                 </div>
 
                 {{-- Hidden company fields to keep values --}}

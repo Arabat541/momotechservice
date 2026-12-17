@@ -343,6 +343,17 @@
                                     <i class="fas fa-pen"></i>
                                 </a>
                                 @endif
+                                @if($garantie = $vente->warranties->sortByDesc('date_expiration')->first())
+                                <a href="{{ route('warranties.show', $garantie->id) }}" title="{{ $garantie->isActive() ? 'Voir la garantie' : 'Garantie terminée' }}"
+                                   class="{{ $garantie->isActive() ? 'text-green-600' : 'text-red-500 hover:text-red-700' }} text-xs">
+                                    <i class="fas fa-shield-alt"></i>
+                                </a>
+                                @elseif(session('user_role') === 'caissiere' && in_array($vente->id, $ventesGarantissables))
+                                <a href="{{ route('warranties.index', ['vente' => $vente->id]) }}" title="Créer une garantie"
+                                   class="text-gray-400 hover:text-gray-600 text-xs">
+                                    <i class="fas fa-shield-alt"></i>
+                                </a>
+                                @endif
                                 @if(session('user_role') === 'caissiere')
                                 <form action="{{ route('article.annuler', $vente->id) }}" method="POST"
                                       onsubmit="return confirm('Annuler cette vente et restaurer le stock ?')">

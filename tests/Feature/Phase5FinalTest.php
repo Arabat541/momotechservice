@@ -230,6 +230,140 @@ class Phase5FinalTest extends TestCase
         $utiliser('Aujourdhui')->assertSessionHas('success');
     }
 
+    private function vendre(string $nom, string $categorie): Sale
+    {
+        $stock = Stock::create([
+            'shopId' => $this->shop->id, 'nom' => $nom, 'categorie' => $categorie,
+            'quantite' => 5, 'prixAchat' => 2000, 'prixVente' => 3500,
+        ]);
+
+        return Sale::create([
+            'nom' => $nom, 'quantite' => 1, 'client' => 'Client', 'prixVente' => 3500, 'total' => 3500, 'date' => now(),
+            'numeroVente' => "V-$nom", 'stockId' => $stock->id, 'shopId' => $this->shop->id,
+            'mode_paiement' => 'comptant', 'montant_paye' => 3500,
+        ]);
+    }
+
+    public function test_on_cree_une_garantie_depuis_la_liste_des_ventes(): void
+    {
+        $piece = $this->vendre('Batterie', 'piece_detachee');
+        $coque = $this->vendre('Coque', 'accessoire');
+        $lien  = fn(Sale $vente) => route('warranties.index', ['vente' => $vente->id]);
+
+        $this->loginAs($this->patron);
+        $this->get(route('article'))->assertOk()->assertDontSee($lien($piece));
+
+        $this->loginAs($this->caissiere);
+        $this->get(route('article'))->assertOk()->assertSee($lien($piece))->assertDontSee($lien($coque));
+
+        $this->get($lien($piece))->assertOk()->assertSee('V-Batterie')
+            ->assertSee('name="sale_id" value="' . $piece->id . '"', false);
+        // Sans vente choisie, ou avec un accessoire, il n'y a pas de formulaire à remplir.
+        $this->get(route('warranties.index'))->assertOk()->assertDontSee('name="sale_id"', false);
+        $this->get($lien($coque))->assertOk()->assertDontSee('name="sale_id"', false);
+
+        $creer = fn() => $this->post(route('warranties.store'), ['sale_id' => $piece->id]);
+        $creer()->assertSessionHas('success');
+        $garantie = Warranty::withoutGlobalScopes()->where('sale_id', $piece->id)->sole();
+        $this->get(route('article'))->assertSee(route('warranties.show', $garantie->id))->assertDontSee($lien($piece));
+
+        // Un double-clic ne crée pas une deuxième garantie.
+        $creer()->assertSessionHas('error');
+        $this->assertSame(1, Warranty::withoutGlobalScopes()->count());
+    }
+
+    /** Le patron enregistre la règle des pièces vendues dans Paramètres. */
+    private function reglerGarantie(int $duree, string $depart, string $conditions = ''): void
+    {
+        $this->loginAs($this->patron);
+        $this->post(route('parametres.update'), [
+            'duree_garantie' => 7, 'message_garantie' => 'Réparations',
+            'duree_garantie_piece' => $duree, 'depart_garantie_piece' => $depart, 'conditions_garantie_piece' => $conditions,
+        ])->assertSessionHasNoErrors()->assertSessionHas('success');
+        $this->loginAs($this->caissiere);
+    }
+
+    public function test_le_patron_fixe_la_garantie_et_la_caissiere_ne_peut_rien_changer(): void
+    {
+        $creer = function (Sale $vente) {
+            // La caissière trafique le formulaire : c'est ignoré.
+            $this->post(route('warranties.store'), ['sale_id' => $vente->id, 'duree_jours' => 3650, 'conditions' => 'Tout est couvert'])
+                ->assertSessionHas('success');
+
+            return Warranty::withoutGlobalScopes()->where('sale_id', $vente->id)->sole();
+        };
+        $ilYaDixJours = function (string $nom) {
+            $vente = $this->vendre($nom, 'piece_detachee');
+            $vente->update(['date' => now()->subDays(10)]);
+
+            return $vente;
+        };
+
+        // Sans réglage : 90 jours à partir de la vente.
+        $this->loginAs($this->caissiere);
+        $garantie = $creer($ilYaDixJours('A'));
+        $this->assertSame(90, $garantie->duree_jours);
+        $this->assertNull($garantie->conditions);
+        $this->assertSame(now()->subDays(10)->toDateString(), $garantie->date_debut->toDateString());
+        $this->assertSame(now()->addDays(80)->toDateString(), $garantie->date_expiration->toDateString());
+
+        $this->reglerGarantie(30, 'vente', 'Hors casse');
+        // Enregistrer ensuite les infos de l'entreprise n'efface pas la règle.
+        $this->loginAs($this->patron);
+        $this->post(route('parametres.update'), ['nomEntreprise' => 'Momo', 'duree_garantie' => 7, 'message_garantie' => 'Réparations']);
+        $this->get(route('parametres'))->assertOk()->assertSee('name="duree_garantie_piece" value="30"', false)->assertSee('Hors casse');
+
+        $this->loginAs($this->caissiere);
+        $vente = $ilYaDixJours('B');
+        $this->get(route('warranties.index', ['vente' => $vente->id]))->assertOk()
+            ->assertSee('30 jours')->assertSee('Hors casse')->assertSee(now()->addDays(20)->format('d/m/Y'))
+            ->assertDontSee('name="duree_jours"', false);
+        $garantie = $creer($vente);
+        $this->assertSame([30, 'Hors casse'], [$garantie->duree_jours, $garantie->conditions]);
+        $this->assertSame(now()->addDays(20)->toDateString(), $garantie->date_expiration->toDateString());
+
+        $this->reglerGarantie(30, 'creation');
+        $garantie = $creer($ilYaDixJours('C'));
+        $this->assertSame(now()->toDateString(), $garantie->date_debut->toDateString());
+        $this->assertSame(now()->addDays(30)->toDateString(), $garantie->date_expiration->toDateString());
+
+        // Une garantie utilisée ou finie ne peut pas être recréée : ce serait prolonger la règle du patron.
+        $garantie->update(['statut' => 'utilisee']);
+        $this->post(route('warranties.store'), ['sale_id' => $garantie->sale_id])->assertSessionHas('error');
+        $this->assertSame(3, Warranty::withoutGlobalScopes()->count());
+    }
+
+    public function test_pas_de_garantie_si_le_patron_met_zero_ou_si_le_delai_est_passe(): void
+    {
+        $vente = $this->vendre('Batterie', 'piece_detachee');
+        $vente->update(['date' => now()->subDays(31)]);
+
+        foreach ([[0, 'creation'], [30, 'vente']] as [$duree, $depart]) {
+            $this->reglerGarantie($duree, $depart);
+            $lien = route('warranties.index', ['vente' => $vente->id]);
+            $this->get(route('article'))->assertOk()->assertDontSee($lien);
+            $this->get($lien)->assertOk()->assertDontSee('name="sale_id"', false);
+            $this->post(route('warranties.store'), ['sale_id' => $vente->id])->assertSessionHas('error');
+        }
+        $this->assertSame(0, Warranty::withoutGlobalScopes()->count());
+
+        // Dernier jour : encore possible.
+        $vente->update(['date' => now()->subDays(30)]);
+        $this->post(route('warranties.store'), ['sale_id' => $vente->id])->assertSessionHas('success');
+    }
+
+    public function test_la_fiche_montre_la_note_d_utilisation(): void
+    {
+        $vente = $this->vendre('Batterie', 'piece_detachee');
+        $this->loginAs($this->caissiere);
+        $this->post(route('warranties.store'), ['sale_id' => $vente->id, 'duree_jours' => 90]);
+        $garantie = Warranty::withoutGlobalScopes()->sole();
+
+        $this->post(route('warranties.utiliser', $garantie->id), ['notes' => 'Batterie gonflée au bout de deux semaines']);
+
+        $this->get(route('warranties.show', $garantie->id))->assertOk()->assertSee('Batterie gonflée au bout de deux semaines');
+    }
+
     // ── Config SMS ───────────────────────────────────────────────────────────
 
     public function test_patron_peut_configurer_sms(): void

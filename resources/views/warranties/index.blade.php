@@ -10,17 +10,19 @@
                class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2">
                 <i class="fas fa-file-pdf"></i> Exporter PDF
             </a>
-            <a href="#new-warranty" x-data @click.prevent="$dispatch('open-warranty-modal')"
+            @if(session('user_role') === 'caissiere' && $regle['duree'] > 0)
+            <a href="{{ route('article') }}" title="Choisissez la vente, puis cliquez sur le bouclier"
                 class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2">
                 <i class="fas fa-plus"></i> Nouvelle garantie
             </a>
+            @endif
         </div>
     </div>
 
     {{-- Filtres statut --}}
     <div class="flex gap-2 flex-wrap">
         @foreach(['', 'active', 'expiree', 'utilisee'] as $s)
-        <a href="{{ route('warranties.index', array_merge(request()->query(), ['statut' => $s])) }}"
+        <a href="{{ route('warranties.index', array_merge(request()->except('vente', 'page'), ['statut' => $s])) }}"
             class="px-4 py-2 rounded-lg text-sm font-medium border transition-colors
             {{ request('statut', '') === $s ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50' }}">
             {{ [''=>'Toutes','active'=>'Actives','expiree'=>'Expirées','utilisee'=>'Utilisées'][$s] }}
@@ -83,8 +85,26 @@
         @endif
     </div>
 
-    {{-- Modal nouvelle garantie --}}
-    <div x-data="{ open: false }" @open-warranty-modal.window="open = true">
+    @if(session('user_role') === 'patron')
+    <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 text-sm text-blue-800">
+        <i class="fas fa-info-circle mr-2"></i>
+        Vous fixez la durée et les conditions dans <a href="{{ route('parametres') }}" class="font-medium hover:underline">Paramètres</a>. La caissière les applique à chaque vente.
+    </div>
+    @elseif($regle['duree'] === 0)
+    <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4 text-sm text-yellow-800">
+        <i class="fas fa-info-circle mr-2"></i>
+        Le patron n'a pas prévu de garantie pour les pièces vendues.
+    </div>
+    @else
+    <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 text-sm text-blue-800">
+        <i class="fas fa-info-circle mr-2"></i>
+        Pour créer une garantie, ouvrez la liste des ventes et cliquez sur le bouclier <i class="fas fa-shield-alt"></i> de la pièce vendue.
+    </div>
+    @endif
+
+    {{-- Nouvelle garantie, pour la vente choisie --}}
+    @if($vente)
+    <div x-data="{ open: true }">
         <div x-show="open" x-transition.opacity class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
             <div @click.outside="open = false" class="bg-white rounded-xl shadow-2xl w-full max-w-lg p-6">
                 <div class="flex items-center justify-between mb-5">
@@ -93,25 +113,21 @@
                 </div>
                 <form method="POST" action="{{ route('warranties.store') }}" class="space-y-4">
                     @csrf
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Vente (ID) <span class="text-red-500">*</span></label>
-                        <input type="text" name="sale_id" required placeholder="ID de la vente concernée"
-                            class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 text-sm">
-                        <p class="text-xs text-gray-400 mt-1">La vente doit être une pièce détachée.</p>
+                    <input type="hidden" name="sale_id" value="{{ $vente->id }}">
+                    <div class="bg-gray-50 rounded-lg px-4 py-3 text-sm text-gray-700">
+                        <div class="font-semibold text-gray-900">{{ $vente->nom }}</div>
+                        <div>Vente {{ $vente->numeroVente }} du {{ $vente->date?->format('d/m/Y') }}</div>
                     </div>
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Durée (jours) <span class="text-red-500">*</span></label>
-                        <input type="number" name="duree_jours" min="1" max="3650" required value="90"
-                            class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 text-sm">
-                    </div>
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Conditions</label>
-                        <textarea name="conditions" rows="2" placeholder="Ex: Hors casse, défaut fabrication uniquement..."
-                            class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 text-sm"></textarea>
+                    <div class="text-sm text-gray-700">
+                        <div>Durée : <strong>{{ $regle['duree'] }} jours</strong>, du {{ $debut->format('d/m/Y') }} au {{ $fin->format('d/m/Y') }}</div>
+                        @if($regle['conditions'])
+                        <div class="mt-1">Conditions : {{ $regle['conditions'] }}</div>
+                        @endif
+                        <p class="text-xs text-gray-400 mt-2">La durée et les conditions sont fixées par le patron.</p>
                     </div>
                     <div class="flex gap-3 pt-2">
                         <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg text-sm font-medium">
-                            <i class="fas fa-save mr-2"></i> Enregistrer
+                            <i class="fas fa-check mr-2"></i> Créer la garantie
                         </button>
                         <button type="button" @click="open = false" class="text-gray-600 px-5 py-2 rounded-lg border border-gray-300 text-sm">Annuler</button>
                     </div>
@@ -119,5 +135,6 @@
             </div>
         </div>
     </div>
+    @endif
 </div>
 @endsection

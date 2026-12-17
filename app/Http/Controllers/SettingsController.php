@@ -63,6 +63,9 @@ class SettingsController extends Controller
             'instagram'        => 'nullable|url|max:500',
             'duree_garantie'   => 'nullable|integer|min:0|max:3650',
             'message_garantie' => 'nullable|string|max:1000',
+            'duree_garantie_piece'      => 'sometimes|required|integer|min:0|max:3650',
+            'depart_garantie_piece'     => 'required_with:duree_garantie_piece|in:vente,creation',
+            'conditions_garantie_piece' => 'nullable|string|max:500',
         ]);
 
         $settings->update([
@@ -76,10 +79,14 @@ class SettingsController extends Controller
                 'facebook'  => $request->input('facebook', ''),
                 'instagram' => $request->input('instagram', ''),
             ],
-            'warranty' => [
+            'warranty' => array_merge($settings->warranty ?? [], [
                 'duree' => $request->input('duree_garantie', '7'),
                 'conditions' => $request->input('message_garantie', ''),
-            ],
+            ], $request->has('duree_garantie_piece') ? [
+                'piece_duree'      => (int) $request->input('duree_garantie_piece'),
+                'piece_depart'     => $request->input('depart_garantie_piece'),
+                'piece_conditions' => $request->input('conditions_garantie_piece'),
+            ] : []),
         ]);
 
         Cache::forget("shop_{$shopId}_settings");

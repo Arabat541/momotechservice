@@ -55,6 +55,11 @@ class Sale extends BaseModel
         return $this->hasMany(CreditTransaction::class, 'sale_id');
     }
 
+    public function warranties()
+    {
+        return $this->hasMany(Warranty::class, 'sale_id');
+    }
+
     public function salePayments()
     {
         return $this->hasMany(SalePayment::class, 'sale_id');

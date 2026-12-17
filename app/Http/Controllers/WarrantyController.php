@@ -33,7 +33,18 @@ class WarrantyController extends Controller
 
         $warranties = $query->paginate(20);
 
-        return view('warranties.index', compact('warranties'));
+        // Vente choisie dans la liste des ventes, pour créer sa garantie.
+        $shopId = $request->attributes->get('shopId');
+        $vente  = $request->filled('vente') && $request->attributes->get('userRole') === 'caissiere'
+            ? Sale::with('stock')->where('shopId', $shopId)->find($request->query('vente'))
+            : null;
+        $regle = Settings::garantiePiece($shopId);
+        if ($vente && !$this->service->estPossible($vente, $regle)) {
+            $vente = null;
+        }
+        [$debut, $fin] = $vente ? $this->service->periode($vente, $regle) : [null, null];
+
+        return view('warranties.index', compact('warranties', 'vente', 'regle', 'debut', 'fin'));
     }
 
     public function store(Request $request)
@@ -42,9 +53,7 @@ class WarrantyController extends Controller
         $user   = $request->attributes->get('user');
 
         $validated = $request->validate([
-            'sale_id'    => ['required', 'string', 'exists:Sale,id'],
-            'duree_jours'=> ['required', 'integer', 'min:1', 'max:3650'],
-            'conditions' => ['nullable', 'string', 'max:500'],
+            'sale_id' => ['required', 'string', 'exists:Sale,id'],
         ]);
 
         $sale = Sale::withoutGlobalScopes()
@@ -54,12 +63,12 @@ class WarrantyController extends Controller
             ->firstOrFail();
 
         try {
-            $warranty = $this->service->creer($sale, $validated['duree_jours'], $user->id, $validated['conditions'] ?? null);
+            $warranty = $this->service->creer($sale, $user->id);
         } catch (\RuntimeException $e) {
             return back()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', "Garantie de {$warranty->duree_jours} jours créée (expire le {$warranty->date_expiration->format('d/m/Y')}).");
+        return redirect()->route('warranties.show', $warranty->id)->with('success', "Garantie de {$warranty->duree_jours} jours créée (expire le {$warranty->date_expiration->format('d/m/Y')}).");
     }
 
     public function utiliser(Request $request, string $id)
